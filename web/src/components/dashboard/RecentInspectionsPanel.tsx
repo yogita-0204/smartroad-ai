@@ -116,9 +116,25 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                         <div className="flex flex-wrap items-center gap-1.5">
                           {row.repair_status === "resolved" ? (
                             <Badge variant="success">Resolved</Badge>
+                          ) : row.work_order_status === "repair_submitted" ? (
+                            <Badge variant="info">Pending Audit</Badge>
+                          ) : row.work_order_status === "crew_assigned" ? (
+                            <Badge variant="info">Crew Assigned</Badge>
                           ) : (
                             getTriageBadge(row.triage_priority)
                           )}
+                          {(row.citizen_report_count ?? 1) > 1 && (
+                            <Badge variant="warning">
+                              {row.citizen_report_count} reports
+                            </Badge>
+                          )}
+                          {row.after_scene_match !== null &&
+                            row.after_scene_match !== undefined &&
+                            row.after_scene_match < 0.25 && (
+                              <Badge variant="danger">
+                                Match {(row.after_scene_match * 100).toFixed(0)}%
+                              </Badge>
+                            )}
                           {row.corridor_id ? (
                             <span className="font-mono text-[11px] text-[#cbd5e1]">
                               {row.corridor_id}

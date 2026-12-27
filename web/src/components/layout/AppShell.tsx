@@ -6,16 +6,21 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpenCheck,
+  Compass,
   Cpu,
   FolderKanban,
+  HardHat,
   ImageIcon,
   LayoutDashboard,
   Megaphone,
   Menu,
+  UserCheck,
   Video,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getAuthMe } from "@/lib/api";
+import type { UserAccount } from "@/types/api";
 import { Button } from "@/components/ui/button";
 
 interface NavItem {
@@ -43,6 +48,18 @@ const WORKSPACE_NAV: NavItem[] = [
     label: "Report Hazard",
     hint: "Quick citizen intake",
     icon: Megaphone,
+  },
+  {
+    href: "/track",
+    label: "Track Repairs",
+    hint: "Citizen ticket status",
+    icon: Compass,
+  },
+  {
+    href: "/crew",
+    label: "Field Crew",
+    hint: "Assigned repair jobs",
+    icon: HardHat,
   },
   {
     href: "/inspect/video",
@@ -77,6 +94,9 @@ const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
   { match: "/", exact: true, title: "Road Inspection Dashboard" },
   { match: "/inspect/image", title: "Image Inspection Studio" },
   { match: "/report", title: "Public Hazard Intake" },
+  { match: "/track", title: "Citizen Repair Tracker" },
+  { match: "/crew", title: "Field Crew Work Orders" },
+  { match: "/login", title: "Role Access & Sign In" },
   { match: "/inspect/video", title: "Video Inspection Workspace" },
   { match: "/guidance", title: "Maintenance AI & Manuals" },
   { match: "/inspections", title: "Inspection Archive & Reports" },
@@ -86,6 +106,26 @@ const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadUser() {
+      try {
+        const res = await getAuthMe();
+        if (active) setActiveUser(res.user);
+      } catch {
+        // non-blocking
+      }
+    }
+    void loadUser();
+    const onAuthChanged = () => void loadUser();
+    window.addEventListener("smartroad-auth-changed", onAuthChanged);
+    return () => {
+      active = false;
+      window.removeEventListener("smartroad-auth-changed", onAuthChanged);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -231,13 +271,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
 
-          <Link
-            href="/system"
-            className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:bg-[#162234] hover:text-[#f1f5f9] sm:inline-flex"
-          >
-            <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden="true" />
-            Model & Manuals Ready
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#0b121e] px-2.5 py-1 text-xs text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+              <span className="max-w-[140px] truncate">
+                {activeUser ? `${activeUser.full_name} (${activeUser.role})` : "Sign In / Role"}
+              </span>
+            </Link>
+            <Link
+              href="/system"
+              className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:bg-[#162234] hover:text-[#f1f5f9] sm:inline-flex"
+            >
+              <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden="true" />
+              Model &amp; Manuals Ready
+            </Link>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8 lg:py-8">

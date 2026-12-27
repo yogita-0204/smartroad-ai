@@ -9,8 +9,10 @@ import type {
   RagAskResponse,
   ReviewStatus,
   SystemInfo,
+  UserAccount,
   VideoInspectionResult,
   VlmVerification,
+  WorkOrderItem,
 } from "@/types/api";
 
 export interface InspectionFilterParams {
@@ -70,6 +72,7 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
     resp = await fetch(`${API_BASE}${path}`, {
       ...init,
       cache: "no-store",
+      credentials: "include",
     });
   } catch {
     throw new ApiError(
@@ -463,4 +466,84 @@ export function getRagDocumentPdfUrl(
 
 export function getActiveLearningExportUrl(): string {
   return `${API_BASE}/datasets/active-learning-export`;
+}
+
+export function registerCitizen(payload: {
+  full_name: string;
+  contact_id: string;
+  password: string;
+  ward_code?: string;
+}): Promise<UserAccount> {
+  return fetchJson<UserAccount>("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function loginUser(contact_id: string, password: string): Promise<UserAccount> {
+  return fetchJson<UserAccount>("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contact_id, password }),
+  });
+}
+
+export function logoutUser(): Promise<{ logged_out: boolean }> {
+  return fetchJson<{ logged_out: boolean }>("/auth/logout", { method: "POST" });
+}
+
+export function getAuthMe(): Promise<{ authenticated: boolean; user: UserAccount | null }> {
+  return fetchJson<{ authenticated: boolean; user: UserAccount | null }>("/auth/me");
+}
+
+export function listCrewMembers(): Promise<UserAccount[]> {
+  return fetchJson<UserAccount[]>("/auth/crew-members");
+}
+
+export function assignInspectionCrew(
+  inspectionId: number,
+  payload: {
+    crew_user_id?: number | null;
+    crew_name: string;
+    contractor_name?: string;
+    depth_band?: "shallow" | "medium" | "deep";
+    priority_note?: string;
+    target_sla_date?: string;
+  }
+): Promise<InspectionDetail> {
+  return fetchJson<InspectionDetail>(`/inspections/${inspectionId}/assign-crew`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listWorkOrders(mineOnly = false): Promise<WorkOrderItem[]> {
+  const qs = mineOnly ? "?mine_only=true" : "";
+  return fetchJson<WorkOrderItem[]>(`/work-orders${qs}`);
+}
+
+export function flagInspectionSpam(
+  inspectionId: number,
+  spamStatus: "clean" | "quarantined" | "spam_rejected",
+  reason = ""
+): Promise<{ inspection_id: number; spam_status: string }> {
+  return fetchJson<{ inspection_id: number; spam_status: string }>(
+    `/inspections/${inspectionId}/flag-spam`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spam_status: spamStatus, reason }),
+    }
+  );
+}
+
+export function listPublicTickets(search = ""): Promise<InspectionSummary[]> {
+  const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  return fetchJson<InspectionSummary[]>(`/public/tickets${qs}`);
+}
+
+export function getPublicTicket(inspectionId: number): Promise<InspectionDetail> {
+  return fetchJson<InspectionDetail>(`/public/tickets/${inspectionId}`);
 }

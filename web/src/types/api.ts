@@ -13,6 +13,10 @@ export interface RecentInspectionRow {
   corridor_id?: string;
   triage_priority?: string;
   repair_status?: string;
+  citizen_report_count?: number;
+  work_order_status?: string;
+  spam_status?: string;
+  after_scene_match?: number | null;
   created_at: string;
   inspector_note: string;
   prediction_count: number;
@@ -161,6 +165,10 @@ export interface InspectionSummary {
   resolved_at?: string | null;
   resolution_note?: string;
   has_after_image?: boolean;
+  citizen_report_count?: number;
+  work_order_status?: string;
+  spam_status?: string;
+  after_scene_match?: number | null;
 }
 
 export interface MunicipalRateCard {
@@ -190,6 +198,9 @@ export interface MunicipalRepairAction {
 export interface MunicipalWorkPlan {
   basis: "confirmed" | "pending_preview" | string;
   video_track_deduped?: boolean;
+  depth_band?: "shallow" | "medium" | "deep" | string;
+  depth_label?: string;
+  depth_materials_note?: string;
   confirmed_counts: Record<string, number>;
   active_counts: Record<string, number>;
   confirmed_total: number;
@@ -257,6 +268,73 @@ export interface HeuristicEvent {
   track_id?: number | null;
 }
 
+export interface UserAccount {
+  id: number;
+  full_name: string;
+  contact_id: string;
+  role: "citizen" | "municipal_officer" | "field_crew" | string;
+  ward_code: string;
+  trust_score: number;
+  spam_flags: number;
+}
+
+export interface WorkOrderItem {
+  id: number;
+  inspection_id: number;
+  assigned_by_user_id?: number | null;
+  crew_user_id?: number | null;
+  crew_name: string;
+  contractor_name: string;
+  depth_band: "shallow" | "medium" | "deep" | string;
+  priority_note: string;
+  target_sla_date: string;
+  estimated_cost_inr?: number | null;
+  crew_size?: number | null;
+  estimated_hours?: number | null;
+  status: string;
+  assigned_at: string;
+  submitted_at?: string | null;
+  resolved_at?: string | null;
+  corridor_id?: string;
+  chainage?: string;
+  media_ref?: string;
+  citizen_report_count?: number;
+  repair_status?: string;
+  after_image_path?: string | null;
+  after_scene_match?: number | null;
+  reused_after_from_id?: number | null;
+}
+
+export interface AuditEventItem {
+  id: number;
+  inspection_id: number;
+  actor_user_id?: number | null;
+  actor_role: string;
+  actor_name: string;
+  action: string;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CitizenReportEntry {
+  id: number;
+  inspection_id: number;
+  user_id?: number | null;
+  reporter_name: string;
+  note: string;
+  reported_at: string;
+}
+
+export interface FraudCheckResult {
+  scene_match_score?: number | null;
+  orb_good_matches?: number;
+  hist_correlation?: number;
+  grad_correlation?: number;
+  fraud_risk?: "low" | "review" | "high" | string;
+  reused_after_from_id?: number | null;
+  note?: string;
+}
+
 export interface InspectionDetail {
   inspection: InspectionSummary;
   predictions: Prediction[];
@@ -286,6 +364,12 @@ export interface InspectionDetail {
   after_detections?: AfterDetectionItem[];
   after_evidence_ref?: string | null;
   work_plan?: MunicipalWorkPlan;
+  work_order?: WorkOrderItem | null;
+  audit_timeline?: AuditEventItem[];
+  citizen_reports?: CitizenReportEntry[];
+  reused_after_from_id?: number | null;
+  merged_into_existing_ticket?: boolean;
+  fraud_check?: FraudCheckResult | null;
 }
 
 export interface VideoMetrics {

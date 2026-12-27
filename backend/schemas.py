@@ -76,6 +76,10 @@ class InspectionSummaryOut(BaseModel):
     resolved_at: str | None = None
     resolution_note: str = ""
     has_after_image: bool = False
+    citizen_report_count: int = 1
+    work_order_status: str = "none"
+    spam_status: str = "clean"
+    after_scene_match: float | None = None
 
 
 class GuidanceHistoryOut(BaseModel):
@@ -119,6 +123,12 @@ class InspectionDetailOut(BaseModel):
     after_detections: list[dict] = Field(default_factory=list)
     after_evidence_ref: str | None = None
     work_plan: dict = Field(default_factory=dict)
+    work_order: dict | None = None
+    audit_timeline: list[dict] = Field(default_factory=list)
+    citizen_reports: list[dict] = Field(default_factory=list)
+    reused_after_from_id: int | None = None
+    merged_into_existing_ticket: bool = False
+    fraud_check: dict | None = None
 
 
 class VideoMetricsOut(BaseModel):
@@ -230,6 +240,10 @@ class RecentInspectionRowOut(BaseModel):
     corridor_id: str = ""
     triage_priority: str = ""
     repair_status: str = "open"
+    citizen_report_count: int = 1
+    work_order_status: str = "none"
+    spam_status: str = "clean"
+    after_scene_match: float | None = None
     created_at: str
     inspector_note: str
     prediction_count: int
@@ -265,3 +279,39 @@ class SystemInfoOut(BaseModel):
     model: dict
     dataset: dict | None
     rag: dict
+
+
+class UserOut(BaseModel):
+    id: int
+    full_name: str
+    contact_id: str
+    role: str
+    ward_code: str = ""
+    trust_score: float = 1.0
+    spam_flags: int = 0
+
+
+class AuthRegisterIn(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=120)
+    contact_id: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=4, max_length=128)
+    ward_code: str = Field(default="", max_length=60)
+
+
+class AuthLoginIn(BaseModel):
+    contact_id: str = Field(..., min_length=3, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class WorkOrderAssignIn(BaseModel):
+    crew_user_id: int | None = None
+    crew_name: str = Field(..., min_length=2, max_length=120)
+    contractor_name: str = Field(default="", max_length=120)
+    depth_band: str = Field(default="medium", pattern="^(shallow|medium|deep)$")
+    priority_note: str = Field(default="", max_length=500)
+    target_sla_date: str = Field(default="", max_length=32)
+
+
+class FlagSpamIn(BaseModel):
+    spam_status: str = Field(default="spam_rejected", pattern="^(clean|quarantined|spam_rejected)$")
+    reason: str = Field(default="", max_length=500)

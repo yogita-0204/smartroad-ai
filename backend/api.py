@@ -13,15 +13,28 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
+from backend.auth import (
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    create_session_token,
+    get_or_create_auth_secret,
+    hash_password,
+    verify_password,
+    verify_session_token,
+)
 from backend.schemas import (
+    AfterDetectionStatusIn,
+    AuthLoginIn,
+    AuthRegisterIn,
     BulkReviewUpdateIn,
     ClassDistributionItemOut,
     DashboardSummaryOut,
+    FlagSpamIn,
     GuidanceHistoryOut,
     HeuristicEventOut,
     InspectionDetailOut,
@@ -31,7 +44,6 @@ from backend.schemas import (
     ManualObservationOut,
     MunicipalRateCardIn,
     MunicipalRateCardOut,
-    AfterDetectionStatusIn,
     PredictionOut,
     RagAskIn,
     RagAskOut,
@@ -39,8 +51,10 @@ from backend.schemas import (
     ReviewUpdateIn,
     ServiceReadinessOut,
     SystemInfoOut,
+    UserOut,
     VideoInspectionOut,
     VideoMetricsOut,
+    WorkOrderAssignIn,
 )
 from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP, REPO_ROOT, DatasetPaths
 from computer_vision.detector import (
@@ -54,6 +68,7 @@ from computer_vision.detector import (
 from computer_vision.quality import (
     apply_horizon_privacy_blur,
     assess_image_quality,
+    compute_scene_similarity,
     inspect_and_normalize_image,
     save_bgr_clean,
 )
@@ -74,7 +89,9 @@ from inspection.models import (
     build_inspection_retrieval_query,
     compute_municipal_work_plan,
     effective_confirmed_class,
+    normalize_spot_key,
     validate_damage_class,
+    validate_depth_band,
     validate_review_status,
 )
 from inspection.reports import (
@@ -238,6 +255,11 @@ def _to_detail_schema(
     latest_vlm: dict | None = None,
     duplicate_of_id: int | None = None,
     rate_card: dict | None = None,
+    work_order: dict | None = None,
+    audit_timeline: list[dict] | None = None,
+    citizen_reports: list[dict] | None = None,
+    merged_into_existing_ticket: bool = False,
+    fraud_check: dict | None = None,
 ) -> InspectionDetailOut:
     manual_list = manual_obs or []
     pred_items = [
@@ -345,12 +367,27 @@ def _to_detail_schema(
 
     after_dets = _parse_json_list(insp.after_detections_json)
     after_quality = _parse_json_dict(insp.after_quality_json)
+    depth_band = str((work_order or {}).get("depth_band") or "medium")
     work_plan = compute_municipal_work_plan(
         preds,
         manual_list,
         rate_card=rate_card,
         media_type=insp.media_type,
+        depth_band=depth_band,
     )
+
+    computed_fraud = fraud_check
+    if computed_fraud is None and (insp.after_scene_match is not None or insp.reused_after_from_id is not None):
+        sc = insp.after_scene_match
+        computed_fraud = {
+            "scene_match_score": sc,
+            "fraud_risk": (
+                "high"
+                if (insp.reused_after_from_id is not None or (sc is not None and sc < 0.25))
+                else ("review" if (sc is not None and sc < 0.45) else "low")
+            ),
+            "reused_after_from_id": insp.reused_after_from_id,
+        }
 
     return InspectionDetailOut(
         inspection=InspectionSummaryOut(
@@ -375,6 +412,10 @@ def _to_detail_schema(
             resolved_at=insp.resolved_at,
             resolution_note=insp.resolution_note,
             has_after_image=bool(insp.after_image_path),
+            citizen_report_count=insp.citizen_report_count,
+            work_order_status=insp.work_order_status or "none",
+            spam_status=insp.spam_status or "clean",
+            after_scene_match=insp.after_scene_match,
         ),
         predictions=pred_items,
         manual_observations=manual_items,
@@ -391,6 +432,12 @@ def _to_detail_schema(
             Path(insp.after_evidence_path).name if insp.after_evidence_path else None
         ),
         work_plan=work_plan,
+        work_order=work_order,
+        audit_timeline=audit_timeline or [],
+        citizen_reports=citizen_reports or [],
+        reused_after_from_id=insp.reused_after_from_id,
+        merged_into_existing_ticket=merged_into_existing_ticket,
+        fraud_check=computed_fraud,
     )
 
 
@@ -424,6 +471,51 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         store=InspectionStore(DEFAULT_DB_PATH),
         storage_root=DEFAULT_STORAGE_ROOT,
     )
+    svc.store.ensure_default_accounts(hash_password)
+    auth_secret = get_or_create_auth_secret(svc.storage_root)
+
+    def _current_user(request: Request) -> dict | None:
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        payload = verify_session_token(token, auth_secret)
+        if not payload or not payload.get("uid"):
+            return None
+        u = svc.store.get_user_by_id(int(payload["uid"]))
+        if u is None or not u.get("is_active", True):
+            return None
+        return u
+
+    def _check_role_if_authenticated(request: Request, allowed_roles: tuple[str, ...]) -> dict | None:
+        user = _current_user(request)
+        if user is not None and user["role"] not in allowed_roles:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{user['role']}' is not authorized for this action. Required: {', '.join(allowed_roles)}.",
+            )
+        return user
+
+    def _build_detail(
+        inspection_id: int,
+        *,
+        duplicate_of_id: int | None = None,
+        merged_into_existing_ticket: bool = False,
+        fraud_check: dict | None = None,
+    ) -> InspectionDetailOut:
+        loaded = svc.store.get_inspection(inspection_id)
+        if loaded is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=svc.store.list_manual_observations(inspection_id),
+            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
+            duplicate_of_id=duplicate_of_id,
+            rate_card=svc.store.get_rate_card(),
+            work_order=svc.store.get_work_order_for_inspection(inspection_id),
+            audit_timeline=svc.store.list_audit_events(inspection_id),
+            citizen_reports=svc.store.list_citizen_reports(inspection_id),
+            merged_into_existing_ticket=merged_into_existing_ticket,
+            fraud_check=fraud_check,
+        )
+
     app = FastAPI(
         title="SmartRoad AI API",
         description="Human-verifiable road-damage inspection and maintenance intelligence API.",
@@ -448,10 +540,65 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "http://localhost:3000",
             "http://127.0.0.1:3000",
         ],
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @app.post("/auth/register", response_model=UserOut)
+    def register_citizen(body: AuthRegisterIn, response: Response) -> UserOut:
+        """Public signup creates strictly citizen-role accounts with salted PBKDF2 hash."""
+        existing = svc.store.get_user_by_contact(body.contact_id)
+        if existing is not None:
+            raise HTTPException(status_code=409, detail="An account with this email/contact already exists.")
+        try:
+            user = svc.store.create_user(
+                full_name=body.full_name,
+                contact_id=body.contact_id,
+                password_hash=hash_password(body.password),
+                role="citizen",
+                ward_code=body.ward_code,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        token = create_session_token(user["id"], user["role"], user["full_name"], auth_secret)
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            samesite="lax",
+            max_age=SESSION_TTL_SECONDS,
+        )
+        return UserOut(**{k: user[k] for k in ("id", "full_name", "contact_id", "role", "ward_code", "trust_score", "spam_flags")})
+
+    @app.post("/auth/login", response_model=UserOut)
+    def login_user(body: AuthLoginIn, response: Response) -> UserOut:
+        user = svc.store.get_user_by_contact(body.contact_id, include_hash=True)
+        if user is None or not verify_password(body.password, user.get("password_hash", "")):
+            raise HTTPException(status_code=401, detail="Invalid email/contact or password.")
+        token = create_session_token(user["id"], user["role"], user["full_name"], auth_secret)
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            samesite="lax",
+            max_age=SESSION_TTL_SECONDS,
+        )
+        return UserOut(**{k: user[k] for k in ("id", "full_name", "contact_id", "role", "ward_code", "trust_score", "spam_flags")})
+
+    @app.post("/auth/logout")
+    def logout_user(response: Response) -> dict:
+        response.delete_cookie(key=SESSION_COOKIE_NAME)
+        return {"logged_out": True}
+
+    @app.get("/auth/me")
+    def get_me(request: Request) -> dict:
+        user = _current_user(request)
+        return {"authenticated": user is not None, "user": user}
+
+    @app.get("/auth/crew-members")
+    def list_crew_members() -> list[dict]:
+        return svc.store.list_users_by_role("field_crew")
 
     @app.get("/health")
     def health() -> dict:
@@ -598,6 +745,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         inspector_name: str,
         surface_condition: str,
         triage_priority: str,
+        created_by_user_id: int | None = None,
     ) -> InspectionDetailOut:
         detector = svc.get_detector()
         uploads_dir = svc.storage_root / "uploads"
@@ -641,6 +789,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "cross_class_nms": bool(cross_class_nms),
             "privacy_blur_applied": bool(privacy_blur),
         }
+        spam_state = "clean"
+        if not dets and str(quality_report.get("status", "")) == "poor":
+            spam_state = "quarantined"
         try:
             insp_id = svc.store.create_inspection(
                 media_type="image",
@@ -658,24 +809,20 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 surface_condition=surface_condition,
                 triage_priority=triage_priority,
                 exif_meta=exif_summary,
+                spot_key=normalize_spot_key(corridor_id, chainage),
+                created_by_user_id=created_by_user_id,
+                spam_status=spam_state,
             )
         except Exception as exc:
             saved_path.unlink(missing_ok=True)
             evidence_path.unlink(missing_ok=True)
             raise HTTPException(status_code=500, detail="Failed to persist inspection record.") from exc
 
-        loaded = svc.store.get_inspection(insp_id)
-        assert loaded is not None
-        return _to_detail_schema(
-            *loaded,
-            manual_obs=[],
-            latest_vlm=None,
-            duplicate_of_id=dup_id,
-            rate_card=svc.store.get_rate_card(),
-        )
+        return _build_detail(insp_id, duplicate_of_id=dup_id)
 
     @app.post("/detect/image", response_model=InspectionDetailOut)
     def detect_image(
+        request: Request,
         file: UploadFile = File(...),
         inspector_note: str = Form(default=""),
         conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
@@ -688,6 +835,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         surface_condition: str = Form(default=""),
         triage_priority: str = Form(default=""),
     ) -> InspectionDetailOut:
+        user = _current_user(request)
         return _run_image_inspection(
             file=file,
             inspector_note=inspector_note,
@@ -700,10 +848,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             inspector_name=inspector_name,
             surface_condition=surface_condition,
             triage_priority=triage_priority,
+            created_by_user_id=user["id"] if user else None,
         )
 
     @app.post("/citizen/report", response_model=InspectionDetailOut)
     def submit_citizen_report(
+        request: Request,
         file: UploadFile = File(...),
         road_name: str = Form(..., min_length=2, max_length=120),
         landmark: str = Form(default="", max_length=120),
@@ -711,21 +861,64 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         note: str = Form(default="", max_length=1000),
         privacy_blur: bool = Form(default=True),
     ) -> InspectionDetailOut:
-        """Simplified public/citizen hazard intake creating an open municipal review ticket."""
+        """Simplified public hazard intake with automatic open-spot clustering & spam/rate guards."""
+        user = _current_user(request)
+        if user and int(user.get("spam_flags", 0)) >= 3:
+            raise HTTPException(
+                status_code=403,
+                detail="Account paused for repeated invalid/spam uploads. Contact municipal support.",
+            )
+        actor_uid = user["id"] if user else None
+        actor_name = (user["full_name"] if user else reporter_name.strip()) or "Citizen Reporter"
+
+        if svc.store.count_recent_reports_by_actor(actor_uid, actor_name, minutes=60) >= 10:
+            raise HTTPException(
+                status_code=429,
+                detail="Hourly citizen report limit (10/hr) reached. Please wait before submitting again.",
+            )
+
+        clean_road = road_name.strip()
+        clean_landmark = landmark.strip()
+        spot_key = normalize_spot_key(clean_road, clean_landmark)
         combined_note = note.strip() or "Submitted via Public Citizen Report portal."
-        return _run_image_inspection(
+
+        # Check if an OPEN ticket already exists for this exact spot BEFORE persisting duplicate images
+        existing_id = svc.store.find_open_spot_by_key_or_hash(spot_key=spot_key, media_sha256="")
+        if existing_id is not None:
+            try:
+                file.file.close()
+            except Exception:
+                pass
+            svc.store.upvote_open_spot(
+                inspection_id=existing_id,
+                user_id=actor_uid,
+                reporter_name=actor_name,
+                note=combined_note,
+            )
+            return _build_detail(existing_id, merged_into_existing_ticket=True)
+
+        detail = _run_image_inspection(
             file=file,
             inspector_note=combined_note,
             conf_threshold=0.22,
             tiling=True,
             cross_class_nms=False,
             privacy_blur=privacy_blur,
-            corridor_id=road_name.strip(),
-            chainage=landmark.strip(),
-            inspector_name=reporter_name.strip() or "Citizen Reporter",
+            corridor_id=clean_road,
+            chainage=clean_landmark,
+            inspector_name=actor_name,
             surface_condition="",
             triage_priority="Citizen Report",
+            created_by_user_id=actor_uid,
         )
+        svc.store.record_initial_citizen_report(
+            inspection_id=detail.inspection.id,
+            user_id=actor_uid,
+            reporter_name=actor_name,
+            note=combined_note,
+            spot_key=spot_key,
+        )
+        return _build_detail(detail.inspection.id, duplicate_of_id=detail.duplicate_of_id)
 
     @app.post("/detect/video", response_model=VideoInspectionOut)
     def detect_video(
@@ -1196,17 +1389,97 @@ def create_app(services: AppServices | None = None) -> FastAPI:
 
     @app.get("/inspections/{inspection_id}", response_model=InspectionDetailOut)
     def get_inspection(inspection_id: int) -> InspectionDetailOut:
+        return _build_detail(inspection_id)
+
+    @app.get("/public/tickets")
+    def list_public_tickets(
+        search: str | None = Query(default=None, max_length=120),
+        limit: int = Query(default=30, ge=1, le=100),
+    ) -> list[dict]:
+        rows = svc.store.search_inspections(search=search, limit=limit)
+        return [
+            r for r in rows
+            if r.get("spam_status", "clean") != "spam_rejected"
+        ]
+
+    @app.get("/public/tickets/{inspection_id}", response_model=InspectionDetailOut)
+    def get_public_ticket(inspection_id: int) -> InspectionDetailOut:
+        return _build_detail(inspection_id)
+
+    @app.post("/inspections/{inspection_id}/assign-crew", response_model=InspectionDetailOut)
+    def assign_inspection_crew(
+        inspection_id: int,
+        body: WorkOrderAssignIn,
+        request: Request,
+    ) -> InspectionDetailOut:
+        user = _check_role_if_authenticated(request, ("municipal_officer",))
         loaded = svc.store.get_inspection(inspection_id)
         if loaded is None:
             raise HTTPException(status_code=404, detail="Inspection not found.")
+        insp, preds, _ = loaded
         manual_obs = svc.store.list_manual_observations(inspection_id)
-        latest_vlm = svc.store.get_latest_vlm_verification(inspection_id)
-        return _to_detail_schema(
-            *loaded,
-            manual_obs=manual_obs,
-            latest_vlm=latest_vlm,
+        plan = compute_municipal_work_plan(
+            preds,
+            manual_obs,
             rate_card=svc.store.get_rate_card(),
+            media_type=insp.media_type,
+            depth_band=body.depth_band,
         )
+        svc.store.assign_work_order(
+            inspection_id=inspection_id,
+            assigned_by_user_id=user["id"] if user else None,
+            crew_user_id=body.crew_user_id,
+            crew_name=body.crew_name,
+            contractor_name=body.contractor_name,
+            depth_band=body.depth_band,
+            priority_note=body.priority_note,
+            target_sla_date=body.target_sla_date,
+            estimated_cost_inr=plan.get("estimated_cost"),
+            crew_size=plan.get("recommended_crew_size"),
+            estimated_hours=plan.get("estimated_hours"),
+        )
+        svc.store.append_audit_event(
+            inspection_id=inspection_id,
+            action="CREW_ASSIGNED",
+            actor_user_id=user["id"] if user else None,
+            actor_role=user["role"] if user else "municipal_officer",
+            actor_name=user["full_name"] if user else "Municipal Officer",
+            details={
+                "crew_name": body.crew_name.strip(),
+                "depth_band": body.depth_band,
+                "target_sla_date": body.target_sla_date.strip(),
+                "estimated_cost_inr": plan.get("estimated_cost"),
+            },
+        )
+        return _build_detail(inspection_id)
+
+    @app.get("/work-orders")
+    def list_work_orders_endpoint(
+        request: Request,
+        mine_only: bool = Query(default=False),
+        limit: int = Query(default=100, ge=1, le=200),
+    ) -> list[dict]:
+        user = _current_user(request)
+        crew_uid = user["id"] if (mine_only and user and user["role"] == "field_crew") else None
+        return svc.store.list_work_orders(crew_user_id=crew_uid, limit=limit)
+
+    @app.post("/inspections/{inspection_id}/flag-spam")
+    def flag_inspection_spam(
+        inspection_id: int,
+        body: FlagSpamIn,
+        request: Request,
+    ) -> dict:
+        user = _check_role_if_authenticated(request, ("municipal_officer",))
+        res = svc.store.mark_inspection_spam(
+            inspection_id=inspection_id,
+            spam_status=body.spam_status,
+            actor_user_id=user["id"] if user else None,
+            actor_name=user["full_name"] if user else "Municipal Officer",
+            reason=body.reason,
+        )
+        if res is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        return res
 
     @app.patch("/inspections/{inspection_id}")
     def update_inspection_note(
@@ -1259,26 +1532,42 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     @app.post("/inspections/{inspection_id}/verify-repair", response_model=InspectionDetailOut)
     def verify_after_repair(
         inspection_id: int,
+        request: Request,
         file: UploadFile = File(...),
         resolution_note: str = Form(default=""),
         conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
         mark_resolved: bool = Form(default=True),
     ) -> InspectionDetailOut:
-        """Upload an After-Repair photo, check for remaining defects, and mark ticket resolved."""
-        if svc.store.get_inspection(inspection_id) is None:
+        """Upload an After-Repair photo, run anti-fraud scene & hash checks + YOLO rescan."""
+        user = _check_role_if_authenticated(request, ("municipal_officer", "field_crew"))
+        loaded_before = svc.store.get_inspection(inspection_id)
+        if loaded_before is None:
             raise HTTPException(status_code=404, detail="Inspection not found.")
+        insp_before, _, _ = loaded_before
+        # Field crew submits for officer audit rather than self-closing the ticket
+        effective_resolve = False if (user and user["role"] == "field_crew") else mark_resolved
+
         detector = svc.get_detector()
         uploads_dir = svc.storage_root / "uploads"
-        saved_path, rel_ref, _sha256, _orig_name = _safe_save_upload(
+        saved_path, rel_ref, after_sha256, _orig_name = _safe_save_upload(
             file, uploads_dir / "after", ALLOWED_IMAGE_EXTENSIONS, MAX_IMAGE_BYTES
         )
+        reused_from = svc.store.find_reused_after_image(after_sha256, inspection_id)
         ev_path = uploads_dir / "evidence" / f"{saved_path.stem}_after_pred.jpg"
+        scene_check: dict = {}
         try:
             with svc.cv_semaphore:
                 validate_image_file(saved_path)
                 img_bgr, _ = inspect_and_normalize_image(
                     saved_path, strip_exif_in_place=True
                 )
+                before_abs = (uploads_dir.resolve() / insp_before.file_path).resolve()
+                if insp_before.media_type == "image" and before_abs.is_file():
+                    import cv2
+
+                    before_bgr = cv2.imread(str(before_abs))
+                    if before_bgr is not None:
+                        scene_check = compute_scene_similarity(before_bgr, img_bgr)
                 quality_report = assess_image_quality(img_bgr).to_dict()
                 dets = detector.predict_image(
                     saved_path,
@@ -1308,6 +1597,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             }
             for d in dets
         ]
+        scene_score = scene_check.get("scene_match_score") if scene_check else None
+        if scene_check:
+            scene_check["reused_after_from_id"] = reused_from
+            if reused_from is not None:
+                scene_check["fraud_risk"] = "high"
+
         svc.store.record_after_repair_verification(
             inspection_id=inspection_id,
             after_image_path=rel_ref,
@@ -1315,33 +1610,60 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             quality_meta=quality_report,
             after_detections=det_dicts,
             resolution_note=resolution_note,
-            mark_resolved=mark_resolved,
+            mark_resolved=effective_resolve,
+            after_sha256=after_sha256,
+            after_scene_match=float(scene_score) if scene_score is not None else None,
+            reused_after_from_id=reused_from,
         )
-        loaded = svc.store.get_inspection(inspection_id)
-        assert loaded is not None
-        return _to_detail_schema(
-            *loaded,
-            manual_obs=svc.store.list_manual_observations(inspection_id),
-            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
-            rate_card=svc.store.get_rate_card(),
+        actor_uid = user["id"] if user else None
+        actor_role = user["role"] if user else "municipal_officer"
+        actor_name = user["full_name"] if user else "Inspection Reviewer"
+        svc.store.append_audit_event(
+            inspection_id=inspection_id,
+            action="TICKET_RESOLVED" if effective_resolve else "REPAIR_SUBMITTED",
+            actor_user_id=actor_uid,
+            actor_role=actor_role,
+            actor_name=actor_name,
+            details={
+                "scene_match_score": scene_score,
+                "after_potholes_flagged": sum(1 for d in det_dicts if d.get("class_name") == "D40"),
+                "reused_after_from_id": reused_from,
+            },
         )
+        if reused_from is not None or (scene_check.get("fraud_risk") == "high"):
+            svc.store.append_audit_event(
+                inspection_id=inspection_id,
+                action="FRAUD_WARNING_FLAGGED",
+                actor_user_id=actor_uid,
+                actor_role="system",
+                actor_name="Anti-Fraud Verifier",
+                details={
+                    "reused_after_from_id": reused_from,
+                    "scene_match_score": scene_score,
+                    "note": scene_check.get("note", "Duplicate after-repair image hash detected."),
+                },
+            )
+        return _build_detail(inspection_id, fraud_check=scene_check or None)
 
     @app.post("/inspections/{inspection_id}/reopen", response_model=InspectionDetailOut)
     def reopen_inspection_ticket(
         inspection_id: int,
+        request: Request,
         note: str = Query(default="", max_length=500),
     ) -> InspectionDetailOut:
+        user = _check_role_if_authenticated(request, ("municipal_officer",))
         ok = svc.store.reopen_inspection(inspection_id, note=note)
         if not ok:
             raise HTTPException(status_code=404, detail="Inspection not found.")
-        loaded = svc.store.get_inspection(inspection_id)
-        assert loaded is not None
-        return _to_detail_schema(
-            *loaded,
-            manual_obs=svc.store.list_manual_observations(inspection_id),
-            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
-            rate_card=svc.store.get_rate_card(),
+        svc.store.append_audit_event(
+            inspection_id=inspection_id,
+            action="TICKET_REOPENED",
+            actor_user_id=user["id"] if user else None,
+            actor_role=user["role"] if user else "municipal_officer",
+            actor_name=user["full_name"] if user else "Municipal Officer",
+            details={"note": note.strip()},
         )
+        return _build_detail(inspection_id)
 
     @app.patch("/inspections/{inspection_id}/after-detections/{det_index}", response_model=InspectionDetailOut)
     def update_after_detection_review(
@@ -1361,14 +1683,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         if updated is None:
             raise HTTPException(status_code=404, detail="Inspection not found.")
-        loaded = svc.store.get_inspection(inspection_id)
-        assert loaded is not None
-        return _to_detail_schema(
-            *loaded,
-            manual_obs=svc.store.list_manual_observations(inspection_id),
-            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
-            rate_card=svc.store.get_rate_card(),
-        )
+        return _build_detail(inspection_id)
 
     @app.delete("/inspections/{inspection_id}")
     def delete_inspection(inspection_id: int) -> dict:

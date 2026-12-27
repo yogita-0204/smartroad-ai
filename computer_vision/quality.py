@@ -252,3 +252,103 @@ def save_bgr_clean(image_bgr: np.ndarray, target_path: Path) -> None:
         pil_im.save(target_path, format="WEBP", quality=92)
     else:
         pil_im.save(target_path, format="BMP")
+
+
+def compute_scene_similarity(
+    before_bgr: np.ndarray,
+    after_bgr: np.ndarray,
+) -> dict:
+    """Compare non-road peripheral context (horizon + left/right margins) between Before & After photos.
+
+    Designed for 8GB CPU-only anti-fraud verification (<30 ms): ignores the central/lower patched road area
+    (which intentionally changes after repair) and compares background structures (poles, curbs, trees, facades).
+    """
+    if (
+        before_bgr is None
+        or after_bgr is None
+        or before_bgr.size == 0
+        or after_bgr.size == 0
+    ):
+        return {
+            "scene_match_score": 0.0,
+            "orb_good_matches": 0,
+            "hist_correlation": 0.0,
+            "grad_correlation": 0.0,
+            "fraud_risk": "high",
+            "note": "Empty image buffer.",
+        }
+
+    w, h = 480, 360
+    b_rs = cv2.resize(before_bgr, (w, h), interpolation=cv2.INTER_AREA)
+    a_rs = cv2.resize(after_bgr, (w, h), interpolation=cv2.INTER_AREA)
+
+    # Mask keeps upper 40% horizon + left/right 18% margins; masks out central lower repair patch
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[: int(h * 0.40), :] = 255
+    mask[:, : int(w * 0.18)] = 255
+    mask[:, int(w * 0.82) :] = 255
+
+    b_gray = cv2.cvtColor(b_rs, cv2.COLOR_BGR2GRAY)
+    a_gray = cv2.cvtColor(a_rs, cv2.COLOR_BGR2GRAY)
+
+    # 1) ORB keypoints across peripheral background
+    orb = cv2.ORB_create(nfeatures=400)
+    kp1, des1 = orb.detectAndCompute(b_gray, mask)
+    kp2, des2 = orb.detectAndCompute(a_gray, mask)
+    good_matches = 0
+    keypoint_score = 0.0
+    if des1 is not None and des2 is not None and len(des1) >= 4 and len(des2) >= 4:
+        matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+        matches = matcher.match(des1, des2)
+        good = [m for m in matches if m.distance <= 52]
+        good_matches = len(good)
+        denom = max(12, min(len(kp1), len(kp2)))
+        keypoint_score = min(1.0, good_matches / float(denom))
+
+    # 2) Masked HSV Hue/Saturation color distribution similarity
+    b_hsv = cv2.cvtColor(b_rs, cv2.COLOR_BGR2HSV)
+    a_hsv = cv2.cvtColor(a_rs, cv2.COLOR_BGR2HSV)
+    h1 = cv2.calcHist([b_hsv], [0, 1], mask, [16, 16], [0, 180, 0, 256])
+    h2 = cv2.calcHist([a_hsv], [0, 1], mask, [16, 16], [0, 180, 0, 256])
+    cv2.normalize(h1, h1, alpha=0, beta=1, norm_type=cv2.NORM_MINMAX)
+    cv2.normalize(h2, h2, alpha=0, beta=1, norm_type=cv2.NORM_MINMAX)
+    hist_corr = float(cv2.compareHist(h1, h2, cv2.HISTCMP_CORREL))
+    hist_score = max(0.0, min(1.0, (hist_corr + 1.0) / 2.0 if hist_corr < 0 else hist_corr))
+
+    # 3) Coarse Sobel structural gradient correlation inside peripheral mask
+    bg_x = cv2.Sobel(b_gray, cv2.CV_32F, 1, 0, ksize=3)
+    bg_y = cv2.Sobel(b_gray, cv2.CV_32F, 0, 1, ksize=3)
+    ag_x = cv2.Sobel(a_gray, cv2.CV_32F, 1, 0, ksize=3)
+    ag_y = cv2.Sobel(a_gray, cv2.CV_32F, 0, 1, ksize=3)
+    b_mag = np.sqrt(bg_x * bg_x + bg_y * bg_y)[mask > 0]
+    a_mag = np.sqrt(ag_x * ag_x + ag_y * ag_y)[mask > 0]
+    b_norm = float(np.linalg.norm(b_mag))
+    a_norm = float(np.linalg.norm(a_mag))
+    grad_score = (
+        max(0.0, min(1.0, float(np.dot(b_mag, a_mag) / (b_norm * a_norm))))
+        if (b_norm > 1e-6 and a_norm > 1e-6)
+        else 0.0
+    )
+
+    combined = round(
+        max(0.0, min(1.0, 0.50 * keypoint_score + 0.30 * hist_score + 0.20 * grad_score)),
+        4,
+    )
+    if combined >= 0.45:
+        risk = "low"
+        note = "Background context matches original complaint scene."
+    elif combined >= 0.25:
+        risk = "review"
+        note = "Moderate background shift (camera angle/lighting difference) — verify before closing."
+    else:
+        risk = "high"
+        note = "Low peripheral background match — possible different road location. Inspect Before vs After carefully."
+
+    return {
+        "scene_match_score": combined,
+        "orb_good_matches": int(good_matches),
+        "hist_correlation": round(hist_score, 4),
+        "grad_correlation": round(grad_score, 4),
+        "fraud_risk": risk,
+        "note": note,
+    }

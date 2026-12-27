@@ -248,13 +248,25 @@ export function CitizenReportClient() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-[#34d399]">
                 <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                Municipal Ticket #{ticket.inspection.id} Logged
+                {ticket.merged_into_existing_ticket
+                  ? (ticket.inspection.citizen_report_count ?? 1) > 1
+                    ? `Merged into Open Spot Ticket #${ticket.inspection.id} (+1 Citizen Vote)`
+                    : `Spot Already Open as Ticket #${ticket.inspection.id}`
+                  : `Municipal Ticket #${ticket.inspection.id} Logged`}
               </CardTitle>
-              <Badge variant="warning">Open · Pending Engineer Review</Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="info">
+                  {ticket.inspection.citizen_report_count ?? 1} citizen report(s)
+                </Badge>
+                <Badge variant="warning">Open · Pending Review</Badge>
+              </div>
             </div>
             <CardDescription>
               Location: {ticket.inspection.corridor_id || "Submitted Road"}
               {ticket.inspection.chainage ? ` (${ticket.inspection.chainage})` : ""}
+              {ticket.merged_into_existing_ticket
+                ? " — This spot was already open, so your report boosted its priority without storing duplicate images."
+                : ""}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
@@ -297,13 +309,21 @@ export function CitizenReportClient() {
               <span className="text-[11px] text-[#64748b]">
                 Engineers verify AI flags before dispatching repair crews.
               </span>
-              <Link
-                href={`/inspections/${ticket.inspection.id}`}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#38bdf8] px-3.5 py-2 text-xs font-medium text-[#080d16] hover:bg-[#7dd3fc]"
-              >
-                Track &amp; Open Ticket #{ticket.inspection.id}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/track?id=${ticket.inspection.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#080d16] px-3.5 py-2 text-xs font-medium text-[#f8fafc] hover:border-[#38bdf8]"
+                >
+                  Public Tracker
+                </Link>
+                <Link
+                  href={`/inspections/${ticket.inspection.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#38bdf8] px-3.5 py-2 text-xs font-medium text-[#080d16] hover:bg-[#7dd3fc]"
+                >
+                  Open Ticket #{ticket.inspection.id}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </CardContent>
         </Card>

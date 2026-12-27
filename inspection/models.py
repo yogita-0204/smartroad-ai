@@ -10,6 +10,33 @@ from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP
 VALID_REVIEW_STATUSES: tuple[str, ...] = ("pending", "confirmed", "rejected", "uncertain")
 VALID_MEDIA_TYPES: tuple[str, ...] = ("image", "video")
 VALID_REPAIR_STATUSES: tuple[str, ...] = ("open", "resolved")
+VALID_USER_ROLES: tuple[str, ...] = ("citizen", "municipal_officer", "field_crew")
+VALID_SPAM_STATUSES: tuple[str, ...] = ("clean", "quarantined", "spam_rejected")
+VALID_WORK_ORDER_STATUSES: tuple[str, ...] = (
+    "none",
+    "crew_assigned",
+    "in_progress",
+    "repair_submitted",
+    "verified_resolved",
+)
+VALID_DEPTH_BANDS: tuple[str, ...] = ("shallow", "medium", "deep")
+DEPTH_BAND_GUIDANCE: dict[str, dict[str, object]] = {
+    "shallow": {
+        "label": "Shallow (<25 mm surface spall)",
+        "factor": 0.75,
+        "materials": "Tack coat emulsion + fine dense cold/hot asphalt mix or crack sealant (~15–25 kg/patch).",
+    },
+    "medium": {
+        "label": "Medium (25–50 mm wearing course)",
+        "factor": 1.0,
+        "materials": "Bituminous tack coat + dense graded HMA/cold-mix (~35–55 kg/pothole) + plate compaction.",
+    },
+    "deep": {
+        "label": "Deep (>50 mm base exposure)",
+        "factor": 1.45,
+        "materials": "Saw-cut vertical edge prep + compacted aggregate base lift + tack coat + dense HMA (~75+ kg/pothole).",
+    },
+}
 
 DEFAULT_RATE_CARD: dict[str, object] = {
     "currency": "INR",
@@ -51,6 +78,39 @@ class InspectionRecord:
     after_evidence_path: str | None = None
     after_quality_json: str = "{}"
     after_detections_json: str = "[]"
+    spot_key: str = ""
+    citizen_report_count: int = 1
+    created_by_user_id: int | None = None
+    spam_status: str = "clean"
+    work_order_status: str = "none"
+    after_sha256: str = ""
+    after_scene_match: float | None = None
+    reused_after_from_id: int | None = None
+
+
+def normalize_spot_key(corridor_id: str, landmark: str = "") -> str:
+    """Create canonical lowercase spot key for deduplicating duplicate citizen reports on the same open hazard."""
+    import re
+
+    c = re.sub(r"[^a-z0-9]+", "-", (corridor_id or "").strip().lower()).strip("-")
+    l = re.sub(r"[^a-z0-9]+", "-", (landmark or "").strip().lower()).strip("-")
+    if not c:
+        return ""
+    return f"{c}::{l}" if l else c
+
+
+def validate_user_role(role: str) -> str:
+    norm = (role or "").strip().lower()
+    if norm not in VALID_USER_ROLES:
+        raise ValueError(f"Invalid role '{role}'. Must be one of {VALID_USER_ROLES}.")
+    return norm
+
+
+def validate_depth_band(depth_band: str) -> str:
+    norm = (depth_band or "medium").strip().lower()
+    if norm not in VALID_DEPTH_BANDS:
+        raise ValueError(f"Invalid depth_band '{depth_band}'. Must be one of {VALID_DEPTH_BANDS}.")
+    return norm
 
 
 @dataclass(frozen=True)
@@ -163,6 +223,7 @@ def compute_municipal_work_plan(
     manual_observations: list[ManualObservationRecord] | None = None,
     rate_card: dict | None = None,
     media_type: str = "image",
+    depth_band: str = "medium",
 ) -> dict:
     """Build transparent advisory triage, FHWA method/equipment guidance, and agency rate-card totals.
 
@@ -319,8 +380,14 @@ def compute_municipal_work_plan(
         )
     )
 
-    est_cost = round(d40 * cost_pothole + d20 * cost_allig + d_lin * cost_lin, 2)
-    est_minutes = round(d40 * min_pothole + d20 * min_allig + d_lin * min_lin, 1)
+    norm_depth = (depth_band or "medium").strip().lower()
+    if norm_depth not in VALID_DEPTH_BANDS:
+        norm_depth = "medium"
+    depth_info = DEPTH_BAND_GUIDANCE[norm_depth]
+    depth_factor = float(depth_info["factor"])
+
+    est_cost = round((d40 * cost_pothole + d20 * cost_allig + d_lin * cost_lin) * depth_factor, 2)
+    est_minutes = round((d40 * min_pothole + d20 * min_allig + d_lin * min_lin) * depth_factor, 1)
     rec_crew = max(
         crew_pothole if d40 > 0 else 0,
         crew_struct if (d20 > 0 or d_lin > 0) else 0,
@@ -329,6 +396,11 @@ def compute_municipal_work_plan(
     return {
         "basis": basis,
         "video_track_deduped": media_type == "video",
+        "depth_band": norm_depth,
+        "depth_label": str(depth_info["label"]),
+        "depth_materials_note": (
+            f"{depth_info['materials']} (Advisory operator-selected depth band; 2D photo cannot measure depth without a physical gauge.)"
+        ),
         "confirmed_counts": confirmed_counts,
         "active_counts": active_counts,
         "confirmed_total": confirmed_total,

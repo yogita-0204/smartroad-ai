@@ -753,3 +753,155 @@ def test_citizen_report_and_privacy_blur_masking(tmp_path: Path) -> None:
     orig_top_var = float(cv2.Laplacian(arr[:100, :], cv2.CV_64F).var())
     saved_top_var = float(cv2.Laplacian(saved_arr[:100, :], cv2.CV_64F).var())
     assert saved_top_var < orig_top_var * 0.25
+
+
+def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Path) -> None:
+    store = InspectionStore(tmp_path / "rbac.db")
+    detector = RoadDamageDetector(
+        conf_threshold=0.20,
+        predict_fn=lambda _: [(3, 0.82, (60.0, 210.0, 140.0, 290.0))],
+        model_name="mock",
+        model_version="v2",
+    )
+    services = AppServices(store=store, storage_root=tmp_path / "storage", detector=detector)
+    client = TestClient(create_app(services))
+
+    # Build synthetic scene A (with distinctive upper/side markers) and unrelated scene B
+    rng = np.random.default_rng(42)
+    scene_a = np.full((360, 480, 3), 90, dtype=np.uint8)
+    for x in range(20, 460, 45):
+        cv2.rectangle(scene_a, (x, 20), (x + 20, 110), (220, 180, 40), -1)
+    cv2.line(scene_a, (0, 130), (480, 130), (255, 255, 255), 3)
+    scene_a_after_same = scene_a.copy()
+    cv2.rectangle(scene_a_after_same, (50, 200), (160, 310), (75, 75, 75), -1)  # road patched
+
+    scene_b_unrelated = rng.integers(0, 255, size=(360, 480, 3), dtype=np.uint8)
+
+    img_a = cv2.imencode(".jpg", scene_a)[1].tobytes()
+    img_a_after = cv2.imencode(".jpg", scene_a_after_same)[1].tobytes()
+    img_b = cv2.imencode(".jpg", scene_b_unrelated)[1].tobytes()
+
+    # Register Citizen 2 and confirm RBAC blocks officer-only actions
+    reg = client.post(
+        "/auth/register",
+        json={
+            "full_name": "Priya Citizen",
+            "contact_id": "priya@example.com",
+            "password": "pass1234",
+            "ward_code": "WARD-07",
+        },
+    )
+    assert reg.status_code == 200
+    assert reg.json()["role"] == "citizen"
+
+    # Submit first report as Priya
+    r_first = client.post(
+        "/citizen/report",
+        files={"file": ("spot1.jpg", img_a, "image/jpeg")},
+        data={"road_name": "Station Road", "landmark": "Gate 2", "privacy_blur": "false"},
+    )
+    assert r_first.status_code == 200
+    tid = r_first.json()["inspection"]["id"]
+    assert r_first.json()["inspection"]["citizen_report_count"] == 1
+    assert r_first.json()["merged_into_existing_ticket"] is False
+
+    # Citizen cannot assign crew -> 403 Forbidden
+    forb = client.post(
+        f"/inspections/{tid}/assign-crew",
+        json={"crew_name": "Gang A", "depth_band": "deep"},
+    )
+    assert forb.status_code == 403
+
+    # Second distinct citizen reports the same open spot -> merges without saving duplicate image
+    client.post("/auth/login", json={"contact_id": "citizen@smartroad.local", "password": "citizen123"})
+    r_merge = client.post(
+        "/citizen/report",
+        files={"file": ("spot2_diff_file.jpg", img_b, "image/jpeg")},
+        data={"road_name": "Station Road", "landmark": "Gate 2", "privacy_blur": "false"},
+    )
+    assert r_merge.status_code == 200
+    assert r_merge.json()["inspection"]["id"] == tid
+    assert r_merge.json()["merged_into_existing_ticket"] is True
+    assert r_merge.json()["inspection"]["citizen_report_count"] == 2
+    assert len(client.get("/inspections").json()) == 1  # No duplicate DB ticket created
+
+    # Officer logs in, configures SoR, and assigns crew with depth_band="deep"
+    off = client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
+    assert off.status_code == 200
+    client.put(
+        "/municipal/rate-card",
+        json={
+            "currency": "INR",
+            "agency_name": "Ward 07",
+            "cost_per_pothole": 1000.0,
+            "cost_per_alligator_patch": 800.0,
+            "cost_per_linear_crack": 300.0,
+            "minutes_per_pothole": 30.0,
+            "minutes_per_alligator_patch": 20.0,
+            "minutes_per_linear_crack": 10.0,
+            "crew_size_pothole": 3,
+            "crew_size_structural": 4,
+        },
+    )
+    crews = client.get("/auth/crew-members").json()
+    assert len(crews) >= 1
+    assign = client.post(
+        f"/inspections/{tid}/assign-crew",
+        json={
+            "crew_user_id": crews[0]["id"],
+            "crew_name": crews[0]["full_name"],
+            "contractor_name": "PWD Unit B",
+            "depth_band": "deep",
+            "target_sla_date": "2026-12-31",
+        },
+    )
+    assert assign.status_code == 200
+    assert assign.json()["work_order"]["depth_band"] == "deep"
+    n_potholes = len(assign.json()["predictions"])
+    assert assign.json()["work_plan"]["estimated_cost"] == round(n_potholes * 1000.0 * 1.45, 2)
+
+    # Crew logs in and submits UNRELATED scene_b -> pending audit + high fraud risk alert
+    cr = client.post("/auth/login", json={"contact_id": "crew@smartroad.local", "password": "crew123"})
+    assert cr.status_code == 200
+    wo_list = client.get("/work-orders?mine_only=true").json()
+    assert any(w["inspection_id"] == tid for w in wo_list)
+
+    bad_after = client.post(
+        f"/inspections/{tid}/verify-repair",
+        files={"file": ("fake_clean.jpg", img_b, "image/jpeg")},
+        data={"resolution_note": "Done", "mark_resolved": "true"},
+    )
+    assert bad_after.status_code == 200
+    assert bad_after.json()["inspection"]["repair_status"] == "open"  # Crew cannot self-close
+    assert bad_after.json()["inspection"]["work_order_status"] == "repair_submitted"
+    assert bad_after.json()["fraud_check"]["fraud_risk"] == "high"
+    assert any(e["action"] == "FRAUD_WARNING_FLAGGED" for e in bad_after.json()["audit_timeline"])
+
+    # Same scene after-repair check yields much higher background similarity than unrelated noise
+    good_after = client.post(
+        f"/inspections/{tid}/verify-repair",
+        files={"file": ("real_after.jpg", img_a_after, "image/jpeg")},
+        data={"resolution_note": "Real patch", "mark_resolved": "false"},
+    )
+    assert good_after.status_code == 200
+    assert (good_after.json()["fraud_check"]["scene_match_score"] or 0.0) > 0.50
+
+    # Reusing img_a_after on a SECOND ticket triggers reused_after_from_id == tid
+    client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
+    t2 = client.post(
+        "/detect/image",
+        files={"file": ("road2.jpg", img_a, "image/jpeg")},
+        data={"corridor_id": "Ring Road"},
+    ).json()["inspection"]["id"]
+    reused = client.post(
+        f"/inspections/{t2}/verify-repair",
+        files={"file": ("reused.jpg", img_a_after, "image/jpeg")},
+        data={"mark_resolved": "false"},
+    )
+    assert reused.status_code == 200
+    assert reused.json()["reused_after_from_id"] == tid
+    assert reused.json()["fraud_check"]["fraud_risk"] == "high"
+
+    # Officer can also flag spam
+    sp = client.post(f"/inspections/{t2}/flag-spam", json={"spam_status": "spam_rejected", "reason": "Test spam"})
+    assert sp.status_code == 200 and sp.json()["spam_status"] == "spam_rejected"

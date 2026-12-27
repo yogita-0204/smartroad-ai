@@ -6,26 +6,34 @@ import {
   Calculator,
   CheckCircle2,
   Clock,
+  Flag,
   Hammer,
+  HardHat,
   Loader2,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Users,
   Wrench,
 } from "lucide-react";
 import {
+  assignInspectionCrew,
+  flagInspectionSpam,
   getAfterEvidenceMediaUrl,
+  getAfterSourceMediaUrl,
   getMunicipalRateCard,
   getSourceMediaUrl,
   getEvidenceMediaUrl,
+  listCrewMembers,
   reopenInspection,
   updateAfterDetectionStatus,
   updateMunicipalRateCard,
   verifyAfterRepair,
 } from "@/lib/api";
 import { validateImageUploadMeta } from "@/lib/vision-helpers";
-import type { InspectionDetail, MunicipalRateCard } from "@/types/api";
+import type { InspectionDetail, MunicipalRateCard, UserAccount } from "@/types/api";
+import { BeforeAfterSlider } from "@/components/inspections/BeforeAfterSlider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,10 +86,32 @@ export function MunicipalWorkPlanCard({
   const [updatingAfterIdx, setUpdatingAfterIdx] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [crewMembers, setCrewMembers] = useState<UserAccount[]>([]);
+  const [showAssignForm, setShowAssignForm] = useState(false);
+  const [crewUserId, setCrewUserId] = useState<string>("");
+  const [crewName, setCrewName] = useState("Ward 07 Gang-B");
+  const [contractorName, setContractorName] = useState("PWD Maintenance Unit");
+  const [depthBand, setDepthBand] = useState<"shallow" | "medium" | "deep">(
+    ((detail.work_order?.depth_band as "shallow" | "medium" | "deep") || "medium")
+  );
+  const [targetSla, setTargetSla] = useState("");
+  const [crewNote, setCrewNote] = useState("");
+  const [assigningCrew, setAssigningCrew] = useState(false);
+  const [flaggingSpam, setFlaggingSpam] = useState(false);
+  const [showSlider, setShowSlider] = useState(false);
+
   useEffect(() => {
     void (async () => {
       try {
-        const rc = await getMunicipalRateCard();
+        const [rc, crews] = await Promise.all([
+          getMunicipalRateCard(),
+          listCrewMembers().catch(() => [] as UserAccount[]),
+        ]);
+        setCrewMembers(crews);
+        if (crews.length > 0 && !crewUserId) {
+          setCrewUserId(String(crews[0].id));
+          setCrewName(crews[0].full_name);
+        }
         setRateDraft({
           currency: rc.currency || "INR",
           agency_name: rc.agency_name || "",
@@ -98,6 +128,7 @@ export function MunicipalWorkPlanCard({
         // non-blocking
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleSaveRateCard(e: React.FormEvent) {
@@ -188,6 +219,48 @@ export function MunicipalWorkPlanCard({
     }
   }
 
+  async function handleAssignCrew(e: React.FormEvent) {
+    e.preventDefault();
+    if (!crewName.trim()) return;
+    setAssigningCrew(true);
+    setErrorMsg(null);
+    try {
+      const updated = await assignInspectionCrew(detail.inspection.id, {
+        crew_user_id: crewUserId ? Number(crewUserId) : null,
+        crew_name: crewName.trim(),
+        contractor_name: contractorName.trim(),
+        depth_band: depthBand,
+        priority_note: crewNote.trim(),
+        target_sla_date: targetSla.trim(),
+      });
+      onUpdated(updated);
+      setShowAssignForm(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to assign crew.");
+    } finally {
+      setAssigningCrew(false);
+    }
+  }
+
+  async function handleFlagSpam() {
+    setFlaggingSpam(true);
+    setErrorMsg(null);
+    try {
+      const nextSpam = detail.inspection.spam_status === "spam_rejected" ? "clean" : "spam_rejected";
+      await flagInspectionSpam(
+        detail.inspection.id,
+        nextSpam,
+        nextSpam === "spam_rejected" ? "Flagged by Municipal Officer as invalid/non-road upload." : "Restored to clean queue."
+      );
+      const resp = await fetch(`/api/backend/inspections/${detail.inspection.id}`, { cache: "no-store", credentials: "include" });
+      if (resp.ok) onUpdated((await resp.json()) as InspectionDetail);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to update spam status.");
+    } finally {
+      setFlaggingSpam(false);
+    }
+  }
+
   const triageMeta = TRIAGE_STYLE[plan?.triage_level ?? "clean"] ?? TRIAGE_STYLE.clean;
   const countsMap =
     plan?.basis === "confirmed" ? plan.confirmed_counts : plan?.active_counts;
@@ -213,21 +286,50 @@ export function MunicipalWorkPlanCard({
             <Badge variant={isResolved ? "success" : triageMeta.badge}>
               {isResolved ? "Repaired / Resolved" : plan?.triage_label ?? "Open"}
             </Badge>
+            {(detail.inspection.citizen_report_count ?? 1) > 1 && (
+              <Badge variant="info">
+                {detail.inspection.citizen_report_count} citizen reports
+              </Badge>
+            )}
+            {detail.inspection.spam_status === "spam_rejected" && (
+              <Badge variant="danger">Spam Rejected</Badge>
+            )}
           </div>
           <CardDescription className="mt-1">
             {plan?.triage_reason}
           </CardDescription>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => setShowRates((v) => !v)}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          {showRates ? "Hide City Rates" : "Set City Rate-Card (SoR)"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowAssignForm((v) => !v)}
+          >
+            <HardHat className="h-3.5 w-3.5" aria-hidden="true" />
+            {detail.work_order ? "Reassign Crew" : "Assign Repair Crew"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={flaggingSpam}
+            onClick={() => void handleFlagSpam()}
+          >
+            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+            {detail.inspection.spam_status === "spam_rejected" ? "Unflag Spam" : "Flag Spam"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowRates((v) => !v)}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            {showRates ? "Hide City Rates" : "Set City Rate-Card (SoR)"}
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-6">
@@ -270,6 +372,110 @@ export function MunicipalWorkPlanCard({
             })}
           </div>
         </div>
+
+        {/* Work-Order Crew Dispatch Form & Status */}
+        {(showAssignForm || detail.work_order) && (
+          <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-4 text-xs space-y-3">
+            {detail.work_order && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[#f8fafc]">
+                  <HardHat className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+                  <span>
+                    Assigned Crew: <strong>{detail.work_order.crew_name}</strong>
+                    {detail.work_order.contractor_name ? ` (${detail.work_order.contractor_name})` : ""}
+                    {" · "}Depth Band: <span className="font-mono uppercase">{detail.work_order.depth_band}</span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {detail.work_order.target_sla_date && (
+                    <span className="font-mono text-[11px] text-[#94a3b8]">
+                      Target SLA: {detail.work_order.target_sla_date}
+                    </span>
+                  )}
+                  <Badge variant="info">{detail.work_order.status}</Badge>
+                </div>
+              </div>
+            )}
+
+            {showAssignForm && (
+              <form onSubmit={handleAssignCrew} className="space-y-3 border-t border-[#1e2d44] pt-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div>
+                    <label className="mb-1 block text-[#94a3b8]">Field Crew Account</label>
+                    <select
+                      value={crewUserId}
+                      onChange={(e) => {
+                        setCrewUserId(e.target.value);
+                        const match = crewMembers.find((c) => String(c.id) === e.target.value);
+                        if (match) setCrewName(match.full_name);
+                      }}
+                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    >
+                      <option value="">Manual crew entry</option>
+                      {crewMembers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.full_name} ({c.ward_code || "Crew"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[#94a3b8]">Crew / Gang Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={crewName}
+                      onChange={(e) => setCrewName(e.target.value)}
+                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[#94a3b8]">Contractor / Unit</label>
+                    <input
+                      type="text"
+                      value={contractorName}
+                      onChange={(e) => setContractorName(e.target.value)}
+                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[#94a3b8]">Approx Depth Band</label>
+                    <select
+                      value={depthBand}
+                      onChange={(e) => setDepthBand(e.target.value as "shallow" | "medium" | "deep")}
+                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    >
+                      <option value="shallow">Shallow (&lt;25 mm)</option>
+                      <option value="medium">Medium (25–50 mm)</option>
+                      <option value="deep">Deep (&gt;50 mm)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[#94a3b8]">Target SLA Date</label>
+                    <input
+                      type="date"
+                      value={targetSla}
+                      onChange={(e) => setTargetSla(e.target.value)}
+                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="text"
+                    value={crewNote}
+                    onChange={(e) => setCrewNote(e.target.value)}
+                    placeholder="Dispatch instruction for gang (barricades, tack coat, compactor)..."
+                    className="min-w-[240px] flex-1 rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  />
+                  <Button type="submit" size="sm" disabled={assigningCrew}>
+                    {assigningCrew ? "Dispatching..." : "Dispatch Crew & Lock Brief"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         {/* 2. Editable Municipal Rate-Card Form (Only when toggled open) */}
         {showRates && (
@@ -511,8 +717,13 @@ export function MunicipalWorkPlanCard({
                     </span>
                   </div>
                   <p className="pt-1 text-[11px] leading-relaxed text-[#64748b]">
-                    Calculated strictly from {plan.agency_name || "saved municipal"} SoR rates ({plan.basis === "confirmed" ? "verified counts" : "pending AI preview"}).
+                    Calculated strictly from {plan.agency_name || "saved municipal"} SoR rates ({plan.basis === "confirmed" ? "verified counts" : "pending AI preview"} · {plan.depth_label ?? "Medium band"}).
                   </p>
+                  {plan.depth_materials_note && (
+                    <p className="rounded border border-[#1e2d44] bg-[#0f1724] p-2 text-[11px] leading-relaxed text-[#cbd5e1]">
+                      <strong>Materials ({plan.depth_band}):</strong> {plan.depth_materials_note}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="mt-4 space-y-3">
@@ -562,93 +773,138 @@ export function MunicipalWorkPlanCard({
           </div>
 
           {detail.inspection.has_after_image && (
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-medium text-[#fbbf24]">
-                  Before Repair ({detail.inspection.prediction_count ?? 0} AI detections logged)
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={beforeImgUrl}
-                  alt="Before road repair"
-                  className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
-                />
-              </div>
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-medium text-[#34d399]">
-                    After Repair Scan ({activeAfterDets.length} active · {afterPotholes} potholes)
-                  </span>
-                  {activeAfterDets.length === 0 ? (
-                    <Badge variant="success" className="shrink-0 whitespace-nowrap">
-                      Clean Surface
-                    </Badge>
-                  ) : (
-                    <Badge variant="warning" className="shrink-0 whitespace-nowrap">
-                      {activeAfterDets.length} Flagged
-                    </Badge>
-                  )}
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getAfterEvidenceMediaUrl(detail.inspection.id)}
-                  alt="After road repair verification"
-                  className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
-                />
-                {afterDets.length > 0 && (
-                  <div className="space-y-1.5 rounded-md border border-[#1e2d44] bg-[#0f1724] p-2.5 text-[11px]">
-                    <div className="font-medium text-[#cbd5e1]">
-                      Verify After-Repair AI Flags ({afterDets.length}):
-                    </div>
-                    {afterDets.map((det, idx) => {
-                      const isFp = det.status === "false_positive";
-                      const isConf = det.status === "confirmed";
-                      return (
-                        <div
-                          key={idx}
-                          className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2d44]/60 pt-1.5"
-                        >
-                          <span className={isFp ? "line-through text-[#64748b]" : "text-[#e2e8f0]"}>
-                            #{idx + 1} {det.class_name} · {(det.confidence * 100).toFixed(0)}%
-                            {isFp ? " (Dismissed FP)" : isConf ? " (Remaining defect)" : ""}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={updatingAfterIdx === idx}
-                              onClick={() => void handleAfterDetectionStatus(idx, "false_positive")}
-                              className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                isFp
-                                  ? "bg-[#64748b]/30 text-[#f8fafc]"
-                                  : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
-                              }`}
-                            >
-                              False Alarm
-                            </button>
-                            <button
-                              type="button"
-                              disabled={updatingAfterIdx === idx}
-                              onClick={() => void handleAfterDetectionStatus(idx, "confirmed")}
-                              className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                isConf
-                                  ? "bg-[#f59e0b]/25 text-[#fbbf24]"
-                                  : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#fbbf24]"
-                              }`}
-                            >
-                              Still Damaged
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+            <div className="mt-4 space-y-4">
+              {/* Anti-Fraud Scene Match & Cross-Ticket Duplicate Check Banner */}
+              {(detail.fraud_check || detail.inspection.after_scene_match !== null || detail.reused_after_from_id) && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs ${
+                    detail.reused_after_from_id || detail.fraud_check?.fraud_risk === "high"
+                      ? "border-[#ef4444]/50 bg-[#ef4444]/10 text-[#f87171]"
+                      : detail.fraud_check?.fraud_risk === "review"
+                      ? "border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fbbf24]"
+                      : "border-[#10b981]/40 bg-[#10b981]/10 text-[#34d399]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      <strong>Anti-Fraud Location Match:</strong>{" "}
+                      {detail.inspection.after_scene_match !== null &&
+                      detail.inspection.after_scene_match !== undefined
+                        ? `${(detail.inspection.after_scene_match * 100).toFixed(0)}% peripheral background match`
+                        : "Checked"}
+                      {detail.reused_after_from_id
+                        ? ` · DUPLICATE PHOTO DETECTED (same file already used on Ticket #${detail.reused_after_from_id})`
+                        : detail.fraud_check?.note
+                        ? ` · ${detail.fraud_check.note}`
+                        : ""}
+                    </span>
                   </div>
-                )}
-                {detail.inspection.resolution_note && (
-                  <p className="text-[11px] text-[#94a3b8]">
-                    Crew note: {detail.inspection.resolution_note}
-                  </p>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSlider((v) => !v)}
+                    className="rounded border border-current/40 px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+                  >
+                    {showSlider ? "Side-by-Side View" : "Interactive Swipe Slider"}
+                  </button>
+                </div>
+              )}
+
+              {showSlider ? (
+                <BeforeAfterSlider
+                  beforeUrl={getSourceMediaUrl(detail.inspection.id)}
+                  afterUrl={getAfterSourceMediaUrl(detail.inspection.id)}
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-[#fbbf24]">
+                      Before Repair ({detail.inspection.prediction_count ?? 0} AI detections logged)
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={beforeImgUrl}
+                      alt="Before road repair"
+                      className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-[#34d399]">
+                        After Repair Scan ({activeAfterDets.length} active · {afterPotholes} potholes)
+                      </span>
+                      {activeAfterDets.length === 0 ? (
+                        <Badge variant="success" className="shrink-0 whitespace-nowrap">
+                          Clean Surface
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning" className="shrink-0 whitespace-nowrap">
+                          {activeAfterDets.length} Flagged
+                        </Badge>
+                      )}
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getAfterEvidenceMediaUrl(detail.inspection.id)}
+                      alt="After road repair verification"
+                      className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
+                    />
+                    {afterDets.length > 0 && (
+                      <div className="space-y-1.5 rounded-md border border-[#1e2d44] bg-[#0f1724] p-2.5 text-[11px]">
+                        <div className="font-medium text-[#cbd5e1]">
+                          Verify After-Repair AI Flags ({afterDets.length}):
+                        </div>
+                        {afterDets.map((det, idx) => {
+                          const isFp = det.status === "false_positive";
+                          const isConf = det.status === "confirmed";
+                          return (
+                            <div
+                              key={idx}
+                              className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2d44]/60 pt-1.5"
+                            >
+                              <span className={isFp ? "line-through text-[#64748b]" : "text-[#e2e8f0]"}>
+                                #{idx + 1} {det.class_name} · {(det.confidence * 100).toFixed(0)}%
+                                {isFp ? " (Dismissed FP)" : isConf ? " (Remaining defect)" : ""}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={updatingAfterIdx === idx}
+                                  onClick={() => void handleAfterDetectionStatus(idx, "false_positive")}
+                                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                    isFp
+                                      ? "bg-[#64748b]/30 text-[#f8fafc]"
+                                      : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
+                                  }`}
+                                >
+                                  False Alarm
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={updatingAfterIdx === idx}
+                                  onClick={() => void handleAfterDetectionStatus(idx, "confirmed")}
+                                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                    isConf
+                                      ? "bg-[#f59e0b]/25 text-[#fbbf24]"
+                                      : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#fbbf24]"
+                                  }`}
+                                >
+                                  Still Damaged
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {detail.inspection.resolution_note && (
+                      <p className="text-[11px] text-[#94a3b8]">
+                        Crew note: {detail.inspection.resolution_note}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
