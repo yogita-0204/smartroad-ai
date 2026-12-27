@@ -110,7 +110,7 @@ def _normalize_page_text(raw_text: str) -> str:
 
 
 def _is_frontmatter_or_toc_page(page_text: str, page_index: int, total_pages: int) -> bool:
-    """Filter out FHWA metadata, metric conversion, and TOC dot-leader pages in multi-page manuals."""
+    """Filter out FHWA metadata, cover/foreword boilerplate, and TOC dot-leader pages in multi-page manuals."""
     if total_pages <= 4:
         return False
     low = page_text.lower()
@@ -119,6 +119,18 @@ def _is_frontmatter_or_toc_page(page_text: str, page_index: int, total_pages: in
     lines = [ln.strip() for ln in page_text.splitlines() if ln.strip()]
     if not lines:
         return True
+    if total_pages > 20 and page_index < 12:
+        first_low = lines[0].lower()
+        if first_low.startswith(("foreword", "notice", "fhwa report no", "preface", "iii preface", "iv preface")):
+            return True
+        if page_index < 8 and (
+            "this document is disseminated under the sponsorship" in low
+            or "strategic highway research program (shrp)" in low
+            or "federal highway administration" in low and len(page_text.split()) < 80
+        ):
+            return True
+        if re.fullmatch(r"(?:[ivxlcdm]+)\s+.*", first_low) and "federal highway administration" in low:
+            return True
     dot_leader_lines = sum(1 for ln in lines if ". . ." in ln or re.search(r"\.{4,}\s*\d+$", ln))
     if dot_leader_lines >= 3 and dot_leader_lines / len(lines) >= 0.25:
         return True
