@@ -1,0 +1,480 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AlertTriangle, BookOpen, Cpu, Database, ExternalLink } from "lucide-react";
+import { getRagDocumentPdfUrl, getSystemInfo } from "@/lib/api";
+import type { SystemInfo } from "@/types/api";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+
+export function SystemInfoClient() {
+  const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        setInfo(await getSystemInfo());
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Failed to load system info."
+        );
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="space-y-4" role="status" aria-busy="true">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-56 w-full" />
+      </div>
+    );
+  }
+
+  if (errorMsg || !info) {
+    return (
+      <Card className="border-[#ef4444]/40">
+        <CardContent className="flex items-center gap-2.5 p-5 text-xs text-[#f87171]">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{errorMsg ?? "System metadata unavailable."}</span>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const ds = info.dataset as {
+    splits?: Record<string, { images: number; annotated_images: number; empty_clean_images: number; total_boxes: number }>;
+    audit?: {
+      excluded_non_target_images?: number;
+      source_totals?: Record<string, unknown>;
+    };
+    grouping?: { total_groups?: number; near_duplicate_links?: number; dhash_threshold?: number };
+    leakage_checks?: Record<string, number>;
+    split_method_limitation?: string;
+  } | null;
+
+  const datasetCountries = Object.keys(ds?.audit?.source_totals ?? {});
+  const datasetTitle =
+    datasetCountries.length > 0
+      ? `RDD2022 Prepared Dataset (${datasetCountries.join(" + ")})`
+      : "RDD2022 Prepared Dataset";
+
+  const tm = info.model.training_metrics as {
+    model?: string;
+    imgsz?: number;
+    epochs?: number;
+    batch_used?: number;
+    eval_conf_operating?: number;
+    overall_test?: {
+      precision?: number;
+      recall?: number;
+      mAP50?: number;
+      mAP50_95?: number;
+    };
+    standard_pr_test_conf001?: {
+      overall?: {
+        precision?: number;
+        recall?: number;
+        mAP50?: number;
+        mAP50_95?: number;
+      };
+    };
+    per_class_test?: Record<
+      string,
+      {
+        precision?: number;
+        recall?: number;
+        f1?: number;
+        mAP50?: number;
+        mAP50_95?: number;
+      }
+    >;
+  } | null;
+
+  const cal = info.model.calibration as {
+    calibration_source?: string;
+    cpu_latency_benchmark?: {
+      device?: string;
+      sample_images?: number;
+      pytorch_ms_per_img?: number;
+      onnx_fp32_ms_per_img?: number;
+      speedup_ratio?: number;
+    };
+    tiling_ablation_val_120?: {
+      baseline_conf025?: { precision?: number; recall?: number; f1?: number; tp?: number };
+      tiled_road_roi_2crop?: { precision?: number; recall?: number; f1?: number; tp?: number };
+    };
+    classes?: Record<
+      string,
+      {
+        optimal_f1_conf?: number;
+        optimal_f1?: number;
+        precision_at_opt?: number;
+        recall_at_opt?: number;
+      }
+    >;
+  } | null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
+          Model & Knowledge Base Information
+        </h1>
+        <p className="mt-0.5 text-sm text-[#94a3b8]">
+          Verified architecture, RDD2022 dataset provenance, and approved RAG
+          document inventory
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              Detector Architecture & Training Metrics
+            </CardTitle>
+            <CardDescription>{info.model.status_note}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            <div className="flex items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] p-3">
+              <div>
+                <div className="font-medium text-[#f1f5f9]">
+                  {info.model.architecture}
+                </div>
+                <div className="font-mono text-[11px] text-[#94a3b8]">
+                  Checkpoint: {info.model.weights_ref}
+                  {info.model.active_backend ? ` · Backend: ${info.model.active_backend}` : ""}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {info.model.onnx_ready && <Badge variant="info">ONNX FP32</Badge>}
+                <Badge variant={info.model.weights_ready ? "success" : "warning"}>
+                  {info.model.weights_ready ? "Loaded" : "Awaiting Kaggle GPU"}
+                </Badge>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 font-medium text-[#94a3b8]">
+                Canonical 4-Class Taxonomy
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {Object.entries(info.model.class_map).map(([code, id]) => (
+                  <div
+                    key={code}
+                    className="rounded border border-[#22324a] bg-[#0b111b] px-3 py-2"
+                  >
+                    <span className="font-mono font-semibold text-[#38bdf8]">
+                      {id}: {code}
+                    </span>
+                    <div className="text-[11px] text-[#94a3b8]">
+                      {info.model.class_descriptions[code]}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {tm?.overall_test ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94a3b8]">
+                  <span>
+                    Held-out test metrics ({tm.model ?? "YOLO11n"}, imgsz{" "}
+                    {tm.imgsz ?? 640}, {tm.epochs ?? 50} epochs, batch{" "}
+                    {tm.batch_used ?? 16}
+                    {typeof tm.eval_conf_operating === "number"
+                      ? `, conf ${tm.eval_conf_operating.toFixed(2)}`
+                      : ""}
+                    )
+                  </span>
+                  {tm.standard_pr_test_conf001?.overall && (
+                    <span className="font-mono text-[11px] text-[#38bdf8]">
+                      PR@0.001 mAP50:{" "}
+                      {tm.standard_pr_test_conf001.overall.mAP50?.toFixed(4) ?? "—"}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ["Precision", tm.overall_test.precision],
+                    ["Recall", tm.overall_test.recall],
+                    ["mAP@50", tm.overall_test.mAP50],
+                    ["mAP@50-95", tm.overall_test.mAP50_95],
+                  ].map(([label, val]) => (
+                    <div
+                      key={String(label)}
+                      className="rounded border border-[#22324a] bg-[#0b111b] p-2.5"
+                    >
+                      <div className="text-[11px] text-[#94a3b8]">{label}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-[#f1f5f9] tabular-nums">
+                        {typeof val === "number" ? val.toFixed(4) : "—"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {tm.per_class_test && (
+                  <div className="overflow-x-auto rounded border border-[#22324a] bg-[#0b111b]">
+                    <table className="w-full text-left text-[11px]">
+                      <thead>
+                        <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                          <th className="px-2.5 py-2 font-medium">Class</th>
+                          <th className="px-2.5 py-2 font-medium">Prec</th>
+                          <th className="px-2.5 py-2 font-medium">Rec</th>
+                          <th className="px-2.5 py-2 font-medium">F1</th>
+                          <th className="px-2.5 py-2 font-medium">mAP@50</th>
+                          <th className="px-2.5 py-2 font-medium">mAP@50-95</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#22324a] font-mono tabular-nums">
+                        {Object.entries(tm.per_class_test).map(([cls, m]) => (
+                          <tr key={cls}>
+                            <td className="px-2.5 py-1.5 font-semibold text-[#38bdf8]">
+                              {cls}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                              {m.precision?.toFixed(4) ?? "—"}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                              {m.recall?.toFixed(4) ?? "—"}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                              {m.f1?.toFixed(4) ?? "—"}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                              {m.mAP50?.toFixed(4) ?? "—"}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                              {m.mAP50_95?.toFixed(4) ?? "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {cal && (
+                  <div className="space-y-2 rounded border border-[#22324a] bg-[#0b111b]/80 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-[#f1f5f9]">
+                        Empirical Confidence Calibration & CPU Runtime
+                      </span>
+                      {cal.cpu_latency_benchmark?.speedup_ratio !== undefined && (
+                        <Badge variant="info">
+                          ONNX FP32 {cal.cpu_latency_benchmark.onnx_fp32_ms_per_img?.toFixed(1)} ms/img (
+                          {cal.cpu_latency_benchmark.speedup_ratio.toFixed(2)}x vs PyTorch{" "}
+                          {cal.cpu_latency_benchmark.pytorch_ms_per_img?.toFixed(1)} ms)
+                        </Badge>
+                      )}
+                    </div>
+                    {cal.tiling_ablation_val_120?.tiled_road_roi_2crop &&
+                      cal.tiling_ablation_val_120?.baseline_conf025 && (
+                        <p className="text-[11px] text-[#94a3b8]">
+                          Val-120 ablation: Single-pass Recall{" "}
+                          <span className="font-mono text-[#cbd5e1]">
+                            {cal.tiling_ablation_val_120.baseline_conf025.recall?.toFixed(4)}
+                          </span>{" "}
+                          (TP {cal.tiling_ablation_val_120.baseline_conf025.tp}) vs 2-Tile Road-ROI{" "}
+                          <span className="font-mono text-[#38bdf8]">
+                            {cal.tiling_ablation_val_120.tiled_road_roi_2crop.recall?.toFixed(4)}
+                          </span>{" "}
+                          (TP {cal.tiling_ablation_val_120.tiled_road_roi_2crop.tp}).
+                        </p>
+                      )}
+                    {cal.classes && (
+                      <div className="overflow-x-auto rounded border border-[#22324a] bg-[#0b111b]">
+                        <table className="w-full text-left text-[11px]">
+                          <thead>
+                            <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                              <th className="px-2.5 py-1.5 font-medium">Class</th>
+                              <th className="px-2.5 py-1.5 font-medium">Opt Conf</th>
+                              <th className="px-2.5 py-1.5 font-medium">Prec @ Opt</th>
+                              <th className="px-2.5 py-1.5 font-medium">Rec @ Opt</th>
+                              <th className="px-2.5 py-1.5 font-medium">Opt F1</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#22324a] font-mono tabular-nums">
+                            {Object.entries(cal.classes).map(([cls, c]) => (
+                              <tr key={cls}>
+                                <td className="px-2.5 py-1 font-semibold text-[#38bdf8]">
+                                  {cls}
+                                </td>
+                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                  {c.optimal_f1_conf?.toFixed(2) ?? "—"}
+                                </td>
+                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                  {c.precision_at_opt?.toFixed(3) ?? "—"}
+                                </td>
+                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                  {c.recall_at_opt?.toFixed(3) ?? "—"}
+                                </td>
+                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                  {c.optimal_f1?.toFixed(3) ?? "—"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : info.model.training_metrics ? (
+              <pre className="max-h-48 overflow-auto rounded border border-[#22324a] bg-[#0b111b] p-3 font-mono text-[11px] text-[#cbd5e1]">
+                {JSON.stringify(info.model.training_metrics, null, 2)}
+              </pre>
+            ) : (
+              <div className="rounded-md border border-dashed border-[#22324a] bg-[#0b111b]/60 p-3 text-[#94a3b8]">
+                No held-out test metrics recorded yet. Run{" "}
+                <span className="font-mono text-[#f1f5f9]">
+                  notebooks/train_yolo11n_kaggle.ipynb
+                </span>{" "}
+                on Kaggle GPU to generate real precision, recall, F1, and mAP
+                results.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Database className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              {datasetTitle}
+            </CardTitle>
+            <CardDescription>
+              Actual local split summary from dataset_summary.json
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            {!ds?.splits ? (
+              <p className="text-[#94a3b8]">
+                No dataset_summary.json found at configured data root.
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["train", "val", "test"] as const).map((sp) => {
+                    const row = ds.splits?.[sp];
+                    return (
+                      <div
+                        key={sp}
+                        className="rounded border border-[#22324a] bg-[#0b111b] p-2.5"
+                      >
+                        <div className="font-mono uppercase text-[#38bdf8]">
+                          {sp}
+                        </div>
+                        <div className="mt-1 font-mono text-base font-semibold text-[#f1f5f9] tabular-nums">
+                          {row?.images.toLocaleString() ?? "0"}
+                        </div>
+                        <div className="text-[11px] text-[#94a3b8] tabular-nums">
+                          {row?.total_boxes.toLocaleString() ?? 0} boxes
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="rounded border border-[#22324a] bg-[#0b111b] p-3 text-[11px] text-[#94a3b8]">
+                  Excluded non-target images:{" "}
+                  <span className="font-mono text-[#f1f5f9]">
+                    {ds.audit?.excluded_non_target_images ?? 0}
+                  </span>{" "}
+                  · Near-duplicate links grouped (dHash ≤{" "}
+                  {ds.grouping?.dhash_threshold ?? 6}):{" "}
+                  <span className="font-mono text-[#f1f5f9]">
+                    {ds.grouping?.near_duplicate_links ?? 0}
+                  </span>{" "}
+                  · Cross-split overlaps:{" "}
+                  <span className="font-mono text-[#34d399]">
+                    {ds.leakage_checks?.cross_split_near_duplicate_pairs ?? 0}
+                  </span>
+                </div>
+                {ds.split_method_limitation && (
+                  <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+                    <strong className="text-[#f1f5f9]">Limitation:</strong>{" "}
+                    {ds.split_method_limitation}
+                  </p>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+            RAG Knowledge Base & Document Inventory
+          </CardTitle>
+          <CardDescription>
+            Embedding: <span className="font-mono">{info.rag.embedding_model}</span>{" "}
+            ({info.rag.dimension}-D) · {info.rag.chunk_count} chunks · Abstention
+            threshold {info.rag.min_similarity_threshold} · Provider{" "}
+            <span className="font-mono">{info.rag.llm_provider}</span>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {info.rag.documents.length === 0 ? (
+            <p className="text-xs text-[#94a3b8]">
+              No approved maintenance documents registered yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                    <th className="py-2 pr-3 font-medium">Identifier</th>
+                    <th className="py-2 pr-3 font-medium">Title</th>
+                    <th className="py-2 pr-3 font-medium">Edition</th>
+                    <th className="py-2 pr-3 font-medium">License</th>
+                    <th className="py-2 pr-3 font-medium">SHA-256</th>
+                    <th className="py-2 font-medium">Source PDF</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#22324a]">
+                  {info.rag.documents.map((doc) => (
+                    <tr key={doc.source_id}>
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[#38bdf8]">
+                        {doc.identifier}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[#f1f5f9]">{doc.title}</td>
+                      <td className="py-2.5 pr-3 text-[#94a3b8]">
+                        {doc.edition}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[#94a3b8]">
+                        {doc.license_status}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#64748b]">
+                        {doc.sha256.slice(0, 12)}...
+                      </td>
+                      <td className="py-2.5">
+                        <a
+                          href={getRagDocumentPdfUrl(doc.source_id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#38bdf8] hover:underline"
+                        >
+                          Open
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

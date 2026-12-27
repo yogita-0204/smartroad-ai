@@ -1,0 +1,351 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Check, HelpCircle, Save, X } from "lucide-react";
+import {
+  DAMAGE_CLASS_DESCRIPTIONS,
+  formatConfidencePercent,
+  formatTimestampSec,
+  normalizeReviewStatus,
+  RELIABILITY_TIER_META,
+  REVIEW_STATUS_META,
+} from "@/lib/vision-helpers";
+import type { Prediction, ReviewStatus, VlmVerification } from "@/types/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+interface DetectionReviewPanelProps {
+  predictions: Prediction[];
+  selectedId: number | null;
+  vlm?: VlmVerification | null;
+  onSelectPrediction: (id: number) => void;
+  onSaveReview: (
+    predictionId: number,
+    status: ReviewStatus,
+    note: string,
+    correctedClassName?: string | null
+  ) => Promise<void>;
+}
+
+export function DetectionReviewPanel({
+  predictions,
+  selectedId,
+  vlm,
+  onSelectPrediction,
+  onSaveReview,
+}: DetectionReviewPanelProps) {
+  const selected =
+    predictions.find((p) => p.id === selectedId) ?? predictions[0] ?? null;
+
+  const [draftStatus, setDraftStatus] = useState<ReviewStatus>("pending");
+  const [draftNote, setDraftNote] = useState("");
+  const [draftCorrectedClass, setDraftCorrectedClass] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    setDraftStatus(normalizeReviewStatus(selected.review_status));
+    setDraftNote(selected.reviewer_note ?? "");
+    setDraftCorrectedClass(selected.corrected_class_name ?? "");
+    setSaveMessage(null);
+    setSaveError(null);
+  }, [selected]);
+
+  const handleSave = useCallback(
+    async (nextStatus: ReviewStatus) => {
+      if (!selected) return;
+      setSaving(true);
+      setSaveMessage(null);
+      setSaveError(null);
+      const classOverride =
+        draftCorrectedClass && draftCorrectedClass !== selected.class_name
+          ? draftCorrectedClass
+          : null;
+      try {
+        await onSaveReview(selected.id, nextStatus, draftNote, classOverride);
+        setDraftStatus(nextStatus);
+        setSaveMessage(
+          `Saved #${selected.id} as ${REVIEW_STATUS_META[nextStatus].label}${
+            classOverride ? ` (${classOverride})` : ""
+          }.`
+        );
+      } catch (err) {
+        setSaveError(
+          err instanceof Error ? err.message : "Failed to save review."
+        );
+      } finally {
+        setSaving(false);
+      }
+    },
+    [selected, draftCorrectedClass, draftNote, onSaveReview]
+  );
+
+  // Keyboard shortcuts when not focused in an input/textarea/select
+  useEffect(() => {
+    if (!selected || saving) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if (k === "c") {
+        e.preventDefault();
+        void handleSave("confirmed");
+      } else if (k === "r") {
+        e.preventDefault();
+        void handleSave("rejected");
+      } else if (k === "u") {
+        e.preventDefault();
+        void handleSave("uncertain");
+      } else if (k === "j" || k === "arrowdown") {
+        const curIdx = predictions.findIndex((p) => p.id === selected?.id);
+        if (curIdx >= 0 && curIdx + 1 < predictions.length) {
+          e.preventDefault();
+          onSelectPrediction(predictions[curIdx + 1].id);
+        }
+      } else if (k === "k" || k === "arrowup") {
+        const curIdx = predictions.findIndex((p) => p.id === selected?.id);
+        if (curIdx > 0) {
+          e.preventDefault();
+          onSelectPrediction(predictions[curIdx - 1].id);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected, saving, predictions, onSelectPrediction, handleSave]);
+
+  if (predictions.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>AI Predictions & Verification</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-[#94a3b8]">
+            No AI predictions exceeded the confidence threshold for this media.
+            You can mark any missed defects manually on the image canvas.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const vlmById = new Map(
+    (vlm?.per_prediction_reviews ?? []).map((n) => [n.prediction_id, n])
+  );
+  const selectedVlmNote = selected ? vlmById.get(selected.id) : undefined;
+  const selectedTier =
+    selected?.reliability_tier && RELIABILITY_TIER_META[selected.reliability_tier];
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>AI Predictions ({predictions.length})</CardTitle>
+          <p className="text-[11px] text-[#94a3b8]">
+            Immutable machine detections. Shortcuts: <span className="font-mono">C</span> Confirm,{" "}
+            <span className="font-mono">R</span> Reject, <span className="font-mono">U</span> Uncertain,{" "}
+            <span className="font-mono">J/K</span> Navigate.
+          </p>
+        </CardHeader>
+        <CardContent className="max-h-72 space-y-2 overflow-y-auto">
+          {predictions.map((pred) => {
+            const st = normalizeReviewStatus(pred.review_status);
+            const meta = REVIEW_STATUS_META[st];
+            const isActive = selected?.id === pred.id;
+            const vlmNote = vlmById.get(pred.id);
+            return (
+              <button
+                key={pred.id}
+                type="button"
+                onClick={() => onSelectPrediction(pred.id)}
+                className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                  isActive
+                    ? "border-[#38bdf8] bg-[#172334]"
+                    : "border-[#22324a] bg-[#0b111b] hover:bg-[#172334]/50"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#f1f5f9]">
+                    <span className="font-mono">#{pred.id} {pred.class_name}</span>
+                    {pred.corrected_class_name && (
+                      <span className="rounded bg-[#38bdf8]/15 px-1 font-mono text-[10px] text-[#38bdf8]">
+                        -&gt; {pred.corrected_class_name}
+                      </span>
+                    )}
+                    <span className="font-normal text-[#94a3b8]">
+                      {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
+                    </span>
+                    {pred.track_id !== null && pred.track_id !== undefined && (
+                      <span className="font-mono text-[10px] text-[#94a3b8]">
+                        · Track #{pred.track_id}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
+                    Conf {formatConfidencePercent(pred.confidence)}
+                    {pred.calibrated_precision !== null &&
+                      pred.calibrated_precision !== undefined && (
+                        <span>
+                          {" "}
+                          (val prec ~{(pred.calibrated_precision * 100).toFixed(0)}%)
+                        </span>
+                      )}
+                    {pred.timestamp_sec !== null && pred.timestamp_sec !== undefined
+                      ? ` · ${formatTimestampSec(pred.timestamp_sec)}`
+                      : ""}
+                  </div>
+                  {vlmNote && (
+                    <div className="mt-1 text-[10px] text-[#38bdf8]">
+                      VLM: {vlmNote.agreement.replaceAll("_", " ")}
+                      {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
+                    </div>
+                  )}
+                </div>
+                <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+              </button>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {selected && (
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>
+                Human Review — Prediction #{selected.id} ({selected.class_name})
+              </CardTitle>
+              {selectedTier && (
+                <Badge variant={selectedTier.variant}>{selectedTier.label}</Badge>
+              )}
+            </div>
+            <p className="text-[11px] text-[#94a3b8]">
+              Model: <span className="font-mono">{selected.model_name}</span> (
+              <span className="font-mono">{selected.model_version}</span>)
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {selectedVlmNote && (
+              <div className="rounded-md border border-[#38bdf8]/30 bg-[#38bdf8]/5 p-2.5 text-xs">
+                <div className="font-medium text-[#38bdf8]">
+                  Advisory VLM Cue ({selectedVlmNote.agreement.replaceAll("_", " ")}
+                  {selectedVlmNote.suggested_class
+                    ? ` -> ${selectedVlmNote.suggested_class}`
+                    : ""}
+                  )
+                </div>
+                <p className="mt-1 text-[#cbd5e1]">{selectedVlmNote.rationale}</p>
+                {selectedVlmNote.visual_cues.length > 0 && (
+                  <p className="mt-1 font-mono text-[10px] text-[#94a3b8]">
+                    Cues: {selectedVlmNote.visual_cues.join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={draftStatus === "confirmed" ? "default" : "secondary"}
+                disabled={saving}
+                onClick={() => void handleSave("confirmed")}
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Confirm
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={draftStatus === "rejected" ? "default" : "secondary"}
+                disabled={saving}
+                onClick={() => void handleSave("rejected")}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Reject
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={draftStatus === "uncertain" ? "default" : "secondary"}
+                disabled={saving}
+                onClick={() => void handleSave("uncertain")}
+              >
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Uncertain
+              </Button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="review-class-override"
+                className="block text-xs font-medium text-[#94a3b8]"
+              >
+                Verified damage class (override only if YOLO misclassified)
+              </label>
+              <select
+                id="review-class-override"
+                value={draftCorrectedClass || selected.class_name}
+                onChange={(e) => setDraftCorrectedClass(e.target.value)}
+                className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] focus:border-[#38bdf8] focus:outline-none"
+              >
+                {Object.entries(DAMAGE_CLASS_DESCRIPTIONS).map(([code, desc]) => (
+                  <option key={code} value={code}>
+                    {code} — {desc}
+                    {code === selected.class_name ? " (AI original)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="reviewer-note-input"
+                className="block text-xs font-medium text-[#94a3b8]"
+              >
+                Reviewer note
+              </label>
+              <textarea
+                id="reviewer-note-input"
+                name="reviewer_note"
+                rows={2}
+                maxLength={1000}
+                value={draftNote}
+                onChange={(e) => setDraftNote(e.target.value)}
+                placeholder="Add field verification note (e.g., shadow artifact, edge spalling)..."
+                className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => void handleSave(draftStatus)}
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                {saving ? "Saving..." : "Save note & review"}
+              </Button>
+              {saveMessage && (
+                <span className="text-xs text-[#34d399]" role="status">
+                  {saveMessage}
+                </span>
+              )}
+              {saveError && (
+                <span className="text-xs text-[#f87171]" role="alert">
+                  {saveError}
+                </span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,965 @@
+"""Parameterized SQLite persistence for inspections, predictions, HITL reviews, VLM, and RAG."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import zipfile
+from pathlib import Path
+from typing import Iterable
+
+import yaml
+
+from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP, REPO_ROOT
+from computer_vision.detector import Detection
+from inspection.models import (
+    VALID_MEDIA_TYPES,
+    GuidanceRecord,
+    InspectionRecord,
+    ManualObservationRecord,
+    PredictionRecord,
+    effective_confirmed_class,
+    utc_now_iso,
+    validate_damage_class,
+    validate_review_status,
+)
+
+DEFAULT_DB_PATH: Path = REPO_ROOT / "data" / "smartroad.db"
+
+SCHEMA_SQL = """
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS inspections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    media_type TEXT NOT NULL CHECK (media_type IN ('image', 'video')),
+    file_path TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    inspector_note TEXT NOT NULL DEFAULT '',
+    quality_json TEXT NOT NULL DEFAULT '{}',
+    inference_meta_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS predictions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inspection_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL,
+    class_name TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    xmin REAL NOT NULL,
+    ymin REAL NOT NULL,
+    xmax REAL NOT NULL,
+    ymax REAL NOT NULL,
+    timestamp_sec REAL,
+    frame_index INTEGER,
+    model_name TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    evidence_path TEXT,
+    track_id INTEGER,
+    calibrated_precision REAL,
+    reliability_tier TEXT,
+    FOREIGN KEY (inspection_id) REFERENCES inspections(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prediction_id INTEGER NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected', 'uncertain')),
+    reviewer_note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    corrected_class_name TEXT,
+    FOREIGN KEY (prediction_id) REFERENCES predictions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS manual_observations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inspection_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL,
+    class_name TEXT NOT NULL,
+    xmin REAL NOT NULL,
+    ymin REAL NOT NULL,
+    xmax REAL NOT NULL,
+    ymax REAL NOT NULL,
+    timestamp_sec REAL,
+    frame_index INTEGER,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (inspection_id) REFERENCES inspections(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS guidance_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inspection_id INTEGER,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    abstained INTEGER NOT NULL DEFAULT 0,
+    citations_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    max_retrieval_score REAL,
+    provider_used TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'qa',
+    grounding_verified INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (inspection_id) REFERENCES inspections(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS vlm_verifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inspection_id INTEGER NOT NULL,
+    provider_used TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (inspection_id) REFERENCES inspections(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_predictions_inspection ON predictions(inspection_id);
+CREATE INDEX IF NOT EXISTS idx_predictions_class ON predictions(class_name);
+CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);
+CREATE INDEX IF NOT EXISTS idx_inspections_created ON inspections(created_at);
+CREATE INDEX IF NOT EXISTS idx_manual_obs_inspection ON manual_observations(inspection_id);
+CREATE INDEX IF NOT EXISTS idx_vlm_inspection ON vlm_verifications(inspection_id);
+"""
+
+_MIGRATION_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("inspections", "quality_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("inspections", "inference_meta_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("predictions", "track_id", "INTEGER"),
+    ("predictions", "calibrated_precision", "REAL"),
+    ("predictions", "reliability_tier", "TEXT"),
+    ("reviews", "corrected_class_name", "TEXT"),
+    ("guidance_history", "max_retrieval_score", "REAL"),
+    ("guidance_history", "provider_used", "TEXT NOT NULL DEFAULT ''"),
+    ("guidance_history", "mode", "TEXT NOT NULL DEFAULT 'qa'"),
+    ("guidance_history", "grounding_verified", "INTEGER NOT NULL DEFAULT 1"),
+)
+
+
+class InspectionStore:
+    """Thread-safe per-operation SQLite store keeping AI predictions immutable."""
+
+    def __init__(self, db_path: Path = DEFAULT_DB_PATH) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(SCHEMA_SQL)
+            for table, col, ddl in _MIGRATION_COLUMNS:
+                existing = {
+                    str(r["name"])
+                    for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+                }
+                if col not in existing:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+
+    def create_inspection(
+        self,
+        media_type: str,
+        file_path: str,
+        detections: Iterable[Detection],
+        inspector_note: str = "",
+        evidence_paths_by_frame: dict[int, str] | None = None,
+        single_evidence_path: str | None = None,
+        quality_meta: dict | None = None,
+        inference_meta: dict | None = None,
+    ) -> int:
+        """Persist an inspection, its immutable AI predictions, and initial pending reviews."""
+        if media_type not in VALID_MEDIA_TYPES:
+            raise ValueError(f"Unsupported media_type '{media_type}'. Expected {VALID_MEDIA_TYPES}.")
+        created_at = utc_now_iso()
+        evidence_map = evidence_paths_by_frame or {}
+        q_json = json.dumps(quality_meta or {})
+        inf_json = json.dumps(inference_meta or {})
+
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO inspections (
+                    media_type, file_path, created_at, inspector_note,
+                    quality_json, inference_meta_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (media_type, file_path, created_at, inspector_note, q_json, inf_json),
+            )
+            inspection_id = int(cur.lastrowid)
+
+            for det in detections:
+                ev_path = (
+                    evidence_map.get(det.frame_index)
+                    if det.frame_index is not None
+                    else single_evidence_path
+                )
+                p_cur = conn.execute(
+                    """
+                    INSERT INTO predictions (
+                        inspection_id, class_id, class_name, confidence,
+                        xmin, ymin, xmax, ymax,
+                        timestamp_sec, frame_index,
+                        model_name, model_version, evidence_path,
+                        track_id, calibrated_precision, reliability_tier
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        inspection_id,
+                        det.class_id,
+                        det.class_name,
+                        float(det.confidence),
+                        float(det.bbox_xyxy[0]),
+                        float(det.bbox_xyxy[1]),
+                        float(det.bbox_xyxy[2]),
+                        float(det.bbox_xyxy[3]),
+                        det.timestamp_sec,
+                        det.frame_index,
+                        det.model_name,
+                        det.model_version,
+                        ev_path,
+                        det.track_id,
+                        det.calibrated_precision,
+                        det.reliability_tier,
+                    ),
+                )
+                pred_id = int(p_cur.lastrowid)
+                conn.execute(
+                    """
+                    INSERT INTO reviews (prediction_id, status, reviewer_note, updated_at, corrected_class_name)
+                    VALUES (?, 'pending', '', ?, NULL)
+                    """,
+                    (pred_id, created_at),
+                )
+
+        return inspection_id
+
+    def list_inspections(self, limit: int = 100) -> list[InspectionRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, media_type, file_path, created_at, inspector_note,
+                       quality_json, inference_meta_json
+                FROM inspections
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            InspectionRecord(
+                id=int(r["id"]),
+                media_type=str(r["media_type"]),
+                file_path=str(r["file_path"]),
+                created_at=str(r["created_at"]),
+                inspector_note=str(r["inspector_note"]),
+                quality_json=str(r["quality_json"] or "{}"),
+                inference_meta_json=str(r["inference_meta_json"] or "{}"),
+            )
+            for r in rows
+        ]
+
+    def get_inspection(
+        self, inspection_id: int
+    ) -> tuple[InspectionRecord, list[PredictionRecord], list[GuidanceRecord]] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, media_type, file_path, created_at, inspector_note,
+                       quality_json, inference_meta_json
+                FROM inspections
+                WHERE id = ?
+                """,
+                (inspection_id,),
+            ).fetchone()
+            if row is None:
+                return None
+
+            pred_rows = conn.execute(
+                """
+                SELECT
+                    p.id, p.inspection_id, p.class_id, p.class_name, p.confidence,
+                    p.xmin, p.ymin, p.xmax, p.ymax,
+                    p.timestamp_sec, p.frame_index,
+                    p.model_name, p.model_version, p.evidence_path,
+                    p.track_id, p.calibrated_precision, p.reliability_tier,
+                    COALESCE(r.status, 'pending') AS review_status,
+                    COALESCE(r.reviewer_note, '') AS reviewer_note,
+                    r.updated_at AS reviewed_at,
+                    r.corrected_class_name AS corrected_class_name
+                FROM predictions p
+                LEFT JOIN reviews r ON r.prediction_id = p.id
+                WHERE p.inspection_id = ?
+                ORDER BY COALESCE(p.timestamp_sec, 0.0) ASC, p.id ASC
+                """,
+                (inspection_id,),
+            ).fetchall()
+
+            guid_rows = conn.execute(
+                """
+                SELECT id, inspection_id, question, answer, abstained, citations_json, created_at,
+                       max_retrieval_score, provider_used, mode, grounding_verified
+                FROM guidance_history
+                WHERE inspection_id = ?
+                ORDER BY id DESC
+                """,
+                (inspection_id,),
+            ).fetchall()
+
+        inspection = InspectionRecord(
+            id=int(row["id"]),
+            media_type=str(row["media_type"]),
+            file_path=str(row["file_path"]),
+            created_at=str(row["created_at"]),
+            inspector_note=str(row["inspector_note"]),
+            quality_json=str(row["quality_json"] or "{}"),
+            inference_meta_json=str(row["inference_meta_json"] or "{}"),
+        )
+        preds = [
+            PredictionRecord(
+                id=int(r["id"]),
+                inspection_id=int(r["inspection_id"]),
+                class_id=int(r["class_id"]),
+                class_name=str(r["class_name"]),
+                confidence=float(r["confidence"]),
+                xmin=float(r["xmin"]),
+                ymin=float(r["ymin"]),
+                xmax=float(r["xmax"]),
+                ymax=float(r["ymax"]),
+                timestamp_sec=float(r["timestamp_sec"]) if r["timestamp_sec"] is not None else None,
+                frame_index=int(r["frame_index"]) if r["frame_index"] is not None else None,
+                model_name=str(r["model_name"]),
+                model_version=str(r["model_version"]),
+                evidence_path=str(r["evidence_path"]) if r["evidence_path"] else None,
+                track_id=int(r["track_id"]) if r["track_id"] is not None else None,
+                calibrated_precision=(
+                    float(r["calibrated_precision"])
+                    if r["calibrated_precision"] is not None
+                    else None
+                ),
+                reliability_tier=str(r["reliability_tier"]) if r["reliability_tier"] else None,
+                review_status=str(r["review_status"]),
+                reviewer_note=str(r["reviewer_note"]),
+                reviewed_at=str(r["reviewed_at"]) if r["reviewed_at"] else None,
+                corrected_class_name=(
+                    str(r["corrected_class_name"]) if r["corrected_class_name"] else None
+                ),
+            )
+            for r in pred_rows
+        ]
+        guidance = [
+            GuidanceRecord(
+                id=int(r["id"]),
+                inspection_id=int(r["inspection_id"]) if r["inspection_id"] is not None else None,
+                question=str(r["question"]),
+                answer=str(r["answer"]),
+                abstained=bool(r["abstained"]),
+                citations_json=str(r["citations_json"]),
+                created_at=str(r["created_at"]),
+                max_retrieval_score=(
+                    float(r["max_retrieval_score"])
+                    if r["max_retrieval_score"] is not None
+                    else None
+                ),
+                provider_used=str(r["provider_used"] or ""),
+                mode=str(r["mode"] or "qa"),
+                grounding_verified=bool(r["grounding_verified"] if r["grounding_verified"] is not None else 1),
+            )
+            for r in guid_rows
+        ]
+        return inspection, preds, guidance
+
+    def list_manual_observations(self, inspection_id: int) -> list[ManualObservationRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, inspection_id, class_id, class_name,
+                       xmin, ymin, xmax, ymax, timestamp_sec, frame_index, note, created_at
+                FROM manual_observations
+                WHERE inspection_id = ?
+                ORDER BY id ASC
+                """,
+                (inspection_id,),
+            ).fetchall()
+        return [
+            ManualObservationRecord(
+                id=int(r["id"]),
+                inspection_id=int(r["inspection_id"]),
+                class_id=int(r["class_id"]),
+                class_name=str(r["class_name"]),
+                xmin=float(r["xmin"]),
+                ymin=float(r["ymin"]),
+                xmax=float(r["xmax"]),
+                ymax=float(r["ymax"]),
+                timestamp_sec=float(r["timestamp_sec"]) if r["timestamp_sec"] is not None else None,
+                frame_index=int(r["frame_index"]) if r["frame_index"] is not None else None,
+                note=str(r["note"]),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def add_manual_observation(
+        self,
+        inspection_id: int,
+        class_name: str,
+        bbox_xyxy: tuple[float, float, float, float],
+        note: str = "",
+        timestamp_sec: float | None = None,
+        frame_index: int | None = None,
+    ) -> ManualObservationRecord | None:
+        clean_cls = validate_damage_class(class_name)
+        if clean_cls is None:
+            raise ValueError("class_name is required for manual observation.")
+        x1, y1, x2, y2 = [float(v) for v in bbox_xyxy]
+        xmin, xmax = sorted((x1, x2))
+        ymin, ymax = sorted((y1, y2))
+        if xmax - xmin < 1.0 or ymax - ymin < 1.0:
+            raise ValueError("Manual observation bounding box must have positive area.")
+        created_at = utc_now_iso()
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM inspections WHERE id = ?", (inspection_id,)
+            ).fetchone()
+            if exists is None:
+                return None
+            cur = conn.execute(
+                """
+                INSERT INTO manual_observations (
+                    inspection_id, class_id, class_name,
+                    xmin, ymin, xmax, ymax, timestamp_sec, frame_index, note, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    inspection_id,
+                    RDD_CLASS_MAP[clean_cls],
+                    clean_cls,
+                    xmin,
+                    ymin,
+                    xmax,
+                    ymax,
+                    timestamp_sec,
+                    frame_index,
+                    note.strip(),
+                    created_at,
+                ),
+            )
+            obs_id = int(cur.lastrowid)
+        return ManualObservationRecord(
+            id=obs_id,
+            inspection_id=inspection_id,
+            class_id=RDD_CLASS_MAP[clean_cls],
+            class_name=clean_cls,
+            xmin=xmin,
+            ymin=ymin,
+            xmax=xmax,
+            ymax=ymax,
+            timestamp_sec=timestamp_sec,
+            frame_index=frame_index,
+            note=note.strip(),
+            created_at=created_at,
+        )
+
+    def delete_manual_observation(self, inspection_id: int, obs_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM manual_observations WHERE id = ? AND inspection_id = ?",
+                (obs_id, inspection_id),
+            )
+            return cur.rowcount > 0
+
+    def update_review(
+        self,
+        inspection_id: int,
+        prediction_id: int,
+        status: str,
+        reviewer_note: str = "",
+        corrected_class_name: str | None = None,
+    ) -> bool:
+        """Update human review status/note/class override without mutating AI predictions."""
+        clean_status = validate_review_status(status)
+        clean_corrected = validate_damage_class(corrected_class_name)
+        now = utc_now_iso()
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM predictions WHERE id = ? AND inspection_id = ?",
+                (prediction_id, inspection_id),
+            ).fetchone()
+            if exists is None:
+                return False
+
+            conn.execute(
+                """
+                INSERT INTO reviews (
+                    prediction_id, status, reviewer_note, updated_at, corrected_class_name
+                )
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(prediction_id) DO UPDATE SET
+                    status = excluded.status,
+                    reviewer_note = excluded.reviewer_note,
+                    updated_at = excluded.updated_at,
+                    corrected_class_name = excluded.corrected_class_name
+                """,
+                (prediction_id, clean_status, reviewer_note, now, clean_corrected),
+            )
+        return True
+
+    def update_inspection_note(self, inspection_id: int, note: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE inspections SET inspector_note = ? WHERE id = ?",
+                (note, inspection_id),
+            )
+            return cur.rowcount > 0
+
+    def save_vlm_verification(
+        self,
+        inspection_id: int,
+        provider_used: str,
+        result_dict: dict,
+    ) -> int:
+        now = utc_now_iso()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO vlm_verifications (inspection_id, provider_used, result_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (inspection_id, provider_used, json.dumps(result_dict), now),
+            )
+            return int(cur.lastrowid)
+
+    def get_latest_vlm_verification(self, inspection_id: int) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, inspection_id, provider_used, result_json, created_at
+                FROM vlm_verifications
+                WHERE inspection_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (inspection_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            payload = json.loads(str(row["result_json"]))
+        except json.JSONDecodeError:
+            payload = {}
+        payload.setdefault("created_at", str(row["created_at"]))
+        return payload
+
+    def save_guidance(
+        self,
+        question: str,
+        answer: str,
+        abstained: bool,
+        citations: list[dict],
+        inspection_id: int | None = None,
+        max_retrieval_score: float | None = None,
+        provider_used: str = "",
+        mode: str = "qa",
+        grounding_verified: bool = True,
+    ) -> int:
+        now = utc_now_iso()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO guidance_history (
+                    inspection_id, question, answer, abstained, citations_json, created_at,
+                    max_retrieval_score, provider_used, mode, grounding_verified
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    inspection_id,
+                    question,
+                    answer,
+                    1 if abstained else 0,
+                    json.dumps(citations),
+                    now,
+                    max_retrieval_score,
+                    provider_used,
+                    mode,
+                    1 if grounding_verified else 0,
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def get_dashboard_summary(self, recent_limit: int = 8) -> dict:
+        """Compute aggregate inspections, raw-vs-confirmed breakdown, and HITL agreement metrics."""
+        with self._connect() as conn:
+            total_insp = int(conn.execute("SELECT COUNT(*) FROM inspections").fetchone()[0])
+            total_pred = int(conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0])
+            total_guid = int(conn.execute("SELECT COUNT(*) FROM guidance_history").fetchone()[0])
+            manual_count = int(conn.execute("SELECT COUNT(*) FROM manual_observations").fetchone()[0])
+
+            status_counts = {"pending": 0, "confirmed": 0, "rejected": 0, "uncertain": 0}
+            for r in conn.execute(
+                """
+                SELECT COALESCE(r.status, 'pending') AS status, COUNT(*) AS cnt
+                FROM predictions p
+                LEFT JOIN reviews r ON r.prediction_id = p.id
+                GROUP BY COALESCE(r.status, 'pending')
+                """
+            ).fetchall():
+                st = str(r["status"])
+                if st in status_counts:
+                    status_counts[st] = int(r["cnt"])
+
+            class_counts: dict[str, int] = {}
+            for r in conn.execute(
+                """
+                SELECT class_name, COUNT(*) AS cnt
+                FROM predictions
+                GROUP BY class_name
+                """
+            ).fetchall():
+                class_counts[str(r["class_name"])] = int(r["cnt"])
+
+            confirmed_class_counts: dict[str, int] = {}
+            per_class_agr: dict[str, dict[str, int]] = {
+                cls: {"confirmed_same": 0, "reclassified": 0, "rejected": 0}
+                for cls in RDD_CLASS_MAP
+            }
+            for r in conn.execute(
+                """
+                SELECT p.class_name,
+                       COALESCE(r.status, 'pending') AS status,
+                       r.corrected_class_name
+                FROM predictions p
+                LEFT JOIN reviews r ON r.prediction_id = p.id
+                """
+            ).fetchall():
+                ai_cls = str(r["class_name"])
+                st = str(r["status"])
+                corr = str(r["corrected_class_name"]) if r["corrected_class_name"] else None
+                if st == "confirmed":
+                    eff = corr or ai_cls
+                    confirmed_class_counts[eff] = confirmed_class_counts.get(eff, 0) + 1
+                    if ai_cls in per_class_agr:
+                        if corr and corr != ai_cls:
+                            per_class_agr[ai_cls]["reclassified"] += 1
+                        else:
+                            per_class_agr[ai_cls]["confirmed_same"] += 1
+                elif st == "rejected" and ai_cls in per_class_agr:
+                    per_class_agr[ai_cls]["rejected"] += 1
+
+            for r in conn.execute(
+                "SELECT class_name, COUNT(*) AS cnt FROM manual_observations GROUP BY class_name"
+            ).fetchall():
+                cls = str(r["class_name"])
+                confirmed_class_counts[cls] = confirmed_class_counts.get(cls, 0) + int(r["cnt"])
+
+            reviewed_decisive = status_counts["confirmed"] + status_counts["rejected"]
+            reclassified_total = sum(v["reclassified"] for v in per_class_agr.values())
+            exact_agreed_total = sum(v["confirmed_same"] for v in per_class_agr.values())
+            human_agreement = {
+                "decisive_reviewed": reviewed_decisive,
+                "confirmed_total": status_counts["confirmed"],
+                "rejected_total": status_counts["rejected"],
+                "reclassified_total": reclassified_total,
+                "manual_added_total": manual_count,
+                "field_precision_rate": (
+                    round(exact_agreed_total / reviewed_decisive, 4)
+                    if reviewed_decisive > 0
+                    else None
+                ),
+                "per_class": per_class_agr,
+            }
+
+            recent_rows = conn.execute(
+                """
+                SELECT
+                    i.id, i.media_type, i.file_path, i.created_at, i.inspector_note,
+                    COUNT(p.id) AS prediction_count,
+                    SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
+                    SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count
+                FROM inspections i
+                LEFT JOIN predictions p ON p.inspection_id = i.id
+                LEFT JOIN reviews r ON r.prediction_id = p.id
+                GROUP BY i.id
+                ORDER BY i.id DESC
+                LIMIT ?
+                """,
+                (recent_limit,),
+            ).fetchall()
+
+        return {
+            "total_inspections": total_insp,
+            "total_detections": total_pred,
+            "total_guidance_queries": total_guid,
+            "manual_observation_count": manual_count,
+            "review_status_counts": status_counts,
+            "class_counts": class_counts,
+            "confirmed_class_counts": confirmed_class_counts,
+            "human_agreement": human_agreement,
+            "recent_inspections": [
+                {
+                    "id": int(r["id"]),
+                    "media_type": str(r["media_type"]),
+                    "media_ref": Path(str(r["file_path"])).name,
+                    "created_at": str(r["created_at"]),
+                    "inspector_note": str(r["inspector_note"]),
+                    "prediction_count": int(r["prediction_count"]),
+                    "confirmed_count": int(r["confirmed_count"] or 0),
+                    "pending_count": int(r["pending_count"] or 0),
+                }
+                for r in recent_rows
+            ],
+        }
+
+    def list_guidance_history(
+        self,
+        inspection_id: int | None = None,
+        limit: int = 30,
+    ) -> list[GuidanceRecord]:
+        """Return persisted RAG guidance queries ordered newest-first."""
+        with self._connect() as conn:
+            if inspection_id is not None:
+                rows = conn.execute(
+                    """
+                    SELECT id, inspection_id, question, answer, abstained, citations_json, created_at,
+                           max_retrieval_score, provider_used, mode, grounding_verified
+                    FROM guidance_history
+                    WHERE inspection_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (inspection_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, inspection_id, question, answer, abstained, citations_json, created_at,
+                           max_retrieval_score, provider_used, mode, grounding_verified
+                    FROM guidance_history
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+        return [
+            GuidanceRecord(
+                id=int(r["id"]),
+                inspection_id=int(r["inspection_id"]) if r["inspection_id"] is not None else None,
+                question=str(r["question"]),
+                answer=str(r["answer"]),
+                abstained=bool(r["abstained"]),
+                citations_json=str(r["citations_json"]),
+                created_at=str(r["created_at"]),
+                max_retrieval_score=(
+                    float(r["max_retrieval_score"])
+                    if r["max_retrieval_score"] is not None
+                    else None
+                ),
+                provider_used=str(r["provider_used"] or ""),
+                mode=str(r["mode"] or "qa"),
+                grounding_verified=bool(r["grounding_verified"] if r["grounding_verified"] is not None else 1),
+            )
+            for r in rows
+        ]
+
+    def search_inspections(
+        self,
+        search: str | None = None,
+        media_type: str | None = None,
+        damage_class: str | None = None,
+        review_status: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Search and filter inspections with aggregated detection and review counts."""
+        where_clauses: list[str] = []
+        params: list[object] = []
+
+        if media_type is not None:
+            where_clauses.append("i.media_type = ?")
+            params.append(media_type)
+        if date_from:
+            where_clauses.append("substr(i.created_at, 1, 10) >= ?")
+            params.append(date_from)
+        if date_to:
+            where_clauses.append("substr(i.created_at, 1, 10) <= ?")
+            params.append(date_to)
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            where_clauses.append(
+                "(CAST(i.id AS TEXT) LIKE ? OR i.file_path LIKE ? OR i.inspector_note LIKE ?)"
+            )
+            params.extend([term, term, term])
+        if damage_class:
+            where_clauses.append(
+                """
+                (EXISTS (
+                    SELECT 1 FROM predictions px
+                    LEFT JOIN reviews rx ON rx.prediction_id = px.id
+                    WHERE px.inspection_id = i.id
+                      AND COALESCE(rx.corrected_class_name, px.class_name) = ?
+                ) OR EXISTS (
+                    SELECT 1 FROM manual_observations mx
+                    WHERE mx.inspection_id = i.id AND mx.class_name = ?
+                ))
+                """
+            )
+            params.extend([damage_class, damage_class])
+        if review_status:
+            where_clauses.append(
+                """
+                EXISTS (
+                    SELECT 1 FROM predictions px
+                    LEFT JOIN reviews rx ON rx.prediction_id = px.id
+                    WHERE px.inspection_id = i.id AND COALESCE(rx.status, 'pending') = ?
+                )
+                """
+            )
+            params.append(review_status)
+
+        where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+        sql = f"""
+            SELECT
+                i.id, i.media_type, i.file_path, i.created_at, i.inspector_note,
+                COUNT(p.id) AS prediction_count,
+                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
+                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'rejected' THEN 1 ELSE 0 END) AS rejected_count,
+                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'uncertain' THEN 1 ELSE 0 END) AS uncertain_count,
+                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+                GROUP_CONCAT(DISTINCT COALESCE(r.corrected_class_name, p.class_name)) AS classes_csv,
+                (SELECT COUNT(*) FROM guidance_history gh WHERE gh.inspection_id = i.id) AS guidance_count
+            FROM inspections i
+            LEFT JOIN predictions p ON p.inspection_id = i.id
+            LEFT JOIN reviews r ON r.prediction_id = p.id
+            {where_sql}
+            GROUP BY i.id
+            ORDER BY i.id DESC
+            LIMIT ?
+        """
+        params.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(sql, tuple(params)).fetchall()
+
+        results: list[dict] = []
+        for r in rows:
+            raw_classes = r["classes_csv"] or ""
+            classes = sorted({c for c in str(raw_classes).split(",") if c})
+            results.append(
+                {
+                    "id": int(r["id"]),
+                    "media_type": str(r["media_type"]),
+                    "media_ref": Path(str(r["file_path"])).name,
+                    "created_at": str(r["created_at"]),
+                    "inspector_note": str(r["inspector_note"]),
+                    "prediction_count": int(r["prediction_count"]),
+                    "confirmed_count": int(r["confirmed_count"] or 0),
+                    "rejected_count": int(r["rejected_count"] or 0),
+                    "uncertain_count": int(r["uncertain_count"] or 0),
+                    "pending_count": int(r["pending_count"] or 0),
+                    "classes_detected": classes,
+                    "guidance_count": int(r["guidance_count"] or 0),
+                }
+            )
+        return results
+
+    def export_active_learning_dataset(
+        self,
+        storage_root: Path,
+        output_zip: Path,
+    ) -> dict:
+        """Export human-verified image inspections & hard-negative/corrected labels as YOLO zip."""
+        import cv2
+
+        uploads_root = (storage_root / "uploads").resolve()
+        inspections = [insp for insp in self.list_inspections(limit=1000) if insp.media_type == "image"]
+        exported_images = 0
+        total_boxes = 0
+        hard_negative_images = 0
+
+        output_zip.parent.mkdir(parents=True, exist_ok=True)
+        manifest_items: list[dict] = []
+
+        with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for insp in inspections:
+                loaded = self.get_inspection(insp.id)
+                if loaded is None:
+                    continue
+                _, preds, _ = loaded
+                manual_obs = self.list_manual_observations(insp.id)
+
+                confirmed_preds = [p for p in preds if p.review_status == "confirmed"]
+                rejected_preds = [p for p in preds if p.review_status == "rejected"]
+                unresolved = [p for p in preds if p.review_status in ("pending", "uncertain")]
+                # Only export images where human review finished decisively or manual boxes exist
+                if unresolved or (not confirmed_preds and not rejected_preds and not manual_obs):
+                    continue
+
+                img_path = (uploads_root / insp.file_path).resolve()
+                if not img_path.is_file():
+                    continue
+                im = cv2.imread(str(img_path))
+                if im is None:
+                    continue
+                h, w = im.shape[:2]
+                if w <= 0 or h <= 0:
+                    continue
+
+                yolo_lines: list[str] = []
+                for p in confirmed_preds:
+                    cls_name = effective_confirmed_class(p)
+                    cid = RDD_CLASS_MAP[cls_name]
+                    xc = max(0.0, min(1.0, ((p.xmin + p.xmax) * 0.5) / w))
+                    yc = max(0.0, min(1.0, ((p.ymin + p.ymax) * 0.5) / h))
+                    bw = max(1e-4, min(1.0, abs(p.xmax - p.xmin) / w))
+                    bh = max(1e-4, min(1.0, abs(p.ymax - p.ymin) / h))
+                    yolo_lines.append(f"{cid} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f}")
+
+                for m in manual_obs:
+                    cid = RDD_CLASS_MAP[m.class_name]
+                    xc = max(0.0, min(1.0, ((m.xmin + m.xmax) * 0.5) / w))
+                    yc = max(0.0, min(1.0, ((m.ymin + m.ymax) * 0.5) / h))
+                    bw = max(1e-4, min(1.0, abs(m.xmax - m.xmin) / w))
+                    bh = max(1e-4, min(1.0, abs(m.ymax - m.ymin) / h))
+                    yolo_lines.append(f"{cid} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f}")
+
+                stem = f"hitl_{insp.id:05d}_{img_path.stem}"
+                zf.write(img_path, arcname=f"images/train/{stem}{img_path.suffix.lower()}")
+                zf.writestr(f"labels/train/{stem}.txt", "\n".join(yolo_lines) + ("\n" if yolo_lines else ""))
+                exported_images += 1
+                total_boxes += len(yolo_lines)
+                if not yolo_lines:
+                    hard_negative_images += 1
+                manifest_items.append(
+                    {
+                        "inspection_id": insp.id,
+                        "image": f"images/train/{stem}{img_path.suffix.lower()}",
+                        "boxes": len(yolo_lines),
+                        "reclassified": sum(1 for p in confirmed_preds if p.corrected_class_name),
+                        "rejected_fp": len(rejected_preds),
+                        "manual_fn": len(manual_obs),
+                    }
+                )
+
+            dataset_yaml = yaml.safe_dump(
+                {
+                    "path": ".",
+                    "train": "images/train",
+                    "val": "images/train",
+                    "names": {idx: label for label, idx in RDD_CLASS_MAP.items()},
+                    "class_descriptions": CLASS_DESCRIPTIONS,
+                },
+                sort_keys=False,
+            )
+            zf.writestr("dataset.yaml", dataset_yaml)
+            summary = {
+                "generated_utc": utc_now_iso(),
+                "exported_images": exported_images,
+                "total_verified_boxes": total_boxes,
+                "hard_negative_images": hard_negative_images,
+                "items": manifest_items,
+            }
+            zf.writestr("active_learning_manifest.json", json.dumps(summary, indent=2))
+        return summary

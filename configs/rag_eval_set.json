@@ -1,0 +1,188 @@
+[
+  {
+    "category": "direct_lookup",
+    "question": "What steps should be used for permanent pothole patching in asphalt pavements?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [25, 34, 85]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "How does the throw-and-roll pothole repair technique work?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [22, 23, 24]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What is the semi-permanent pothole repair procedure?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [25]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "How does spray-injection patching repair potholes?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [25, 26, 27, 28, 29]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "When is edge sealing used during pothole patching?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [30, 31, 32]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What materials and precautions are recommended for winter pothole patching?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [42, 43]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "How does spring patching differ from winter pothole patching operations?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [44, 45]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What traffic control and worker safety measures apply during pothole patching?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [41, 42]
+  },
+  {
+    "category": "table_lookup",
+    "question": "How is patch survival rate calculated in the performance evaluation worksheet?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [48, 49, 50]
+  },
+  {
+    "category": "glossary_lookup",
+    "question": "How does the manual define pothole and pothole patching in the glossary?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [85, 86]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What is the difference between crack sealing and crack filling in asphalt pavements?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [17, 26, 27]
+  },
+  {
+    "category": "table_lookup",
+    "question": "What criteria determine whether to seal or fill an asphalt crack?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [25, 26, 27, 28, 29]
+  },
+  {
+    "category": "table_lookup",
+    "question": "What material types and specifications are summarized for asphalt crack treatment?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [35, 36]
+  },
+  {
+    "category": "table_lookup",
+    "question": "What placement configuration considerations apply when selecting a crack treatment reservoir or flush fill?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [39, 40, 41, 42, 43, 44, 45, 46]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "How should cracks be cleaned and prepared before applying crack sealant?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [67, 68, 69, 70, 71]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "Why should high-pressure airblasting or hot airblasting be used when cleaning cracks?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [50, 51, 52, 69, 70]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "When is sandblasting recommended for asphalt crack cleaning?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [71]
+  },
+  {
+    "category": "table_lookup",
+    "question": "What typical manpower and production rates are listed for crack treatment operations?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [50]
+  },
+  {
+    "category": "inspection_context",
+    "question": "Given a human-confirmed D00 longitudinal crack observation, what sealant preparation and kettle heating precautions apply?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_147",
+    "expected_pages": [29, 75, 76]
+  },
+  {
+    "category": "inspection_context",
+    "question": "Given a human-confirmed D40 pothole observation, what patch material compatibility and acceptance checks are described?",
+    "answerable": true,
+    "expected_source_id": "fhwa_rd_99_168",
+    "expected_pages": [19, 20, 21, 53]
+  },
+  {
+    "category": "inspection_context",
+    "question": "Before applying a thin hot-mix asphalt overlay on a pavement with D20 alligator cracking or potholes, what structural soundness and drainage checks apply?",
+    "answerable": true,
+    "expected_source_id": "fhwa_thin_hma_checklist",
+    "expected_pages": [3, 4, 8]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What surface preparation and spray bar distributor nozzle checks apply during chip seal application?",
+    "answerable": true,
+    "expected_source_id": "fhwa_chip_seal_checklist",
+    "expected_pages": [4, 5, 6]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What hot-applied sealant melter kettle checks are listed in the crack seal checklist?",
+    "answerable": true,
+    "expected_source_id": "fhwa_crack_seal_checklist",
+    "expected_pages": [4, 5]
+  },
+  {
+    "category": "unanswerable",
+    "question": "What is the current municipal tender cost per square meter in INR for pothole repair in Mumbai?",
+    "answerable": false
+  },
+  {
+    "category": "unanswerable",
+    "question": "Can SmartRoad AI automatically submit a road repair complaint to the state PWD portal?",
+    "answerable": false
+  },
+  {
+    "category": "unanswerable",
+    "question": "What exact GPS coordinates and NHAI highway chainage should be assigned to a detected pothole?",
+    "answerable": false
+  },
+  {
+    "category": "unanswerable",
+    "question": "How do you convert YOLO confidence scores into certified structural severity grades?",
+    "answerable": false
+  },
+  {
+    "category": "unanswerable",
+    "question": "What is the minimum rebar spacing for rigid Portland cement concrete bridge deck slabs?",
+    "answerable": false
+  }
+]

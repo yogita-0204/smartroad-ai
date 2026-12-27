@@ -1,0 +1,293 @@
+import type {
+  DashboardSummary,
+  GuidanceHistoryItem,
+  HealthStatus,
+  InspectionDetail,
+  InspectionSummary,
+  ManualObservation,
+  RagAskResponse,
+  ReviewStatus,
+  SystemInfo,
+  VideoInspectionResult,
+  VlmVerification,
+} from "@/types/api";
+
+export interface InspectionFilterParams {
+  search?: string;
+  mediaType?: "" | "image" | "video";
+  damageClass?: "" | "D00" | "D10" | "D20" | "D40";
+  reviewStatus?: "" | ReviewStatus;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+}
+
+export function buildInspectionFilterQuery(
+  filters: InspectionFilterParams
+): string {
+  const params = new URLSearchParams();
+  params.set("limit", String(filters.limit ?? 100));
+  if (filters.mediaType) params.set("media_type", filters.mediaType);
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  if (filters.damageClass) params.set("damage_class", filters.damageClass);
+  if (filters.reviewStatus) params.set("review_status", filters.reviewStatus);
+  if (filters.dateFrom) params.set("date_from", filters.dateFrom);
+  if (filters.dateTo) params.set("date_to", filters.dateTo);
+  return params.toString();
+}
+
+const API_BASE = "/api/backend";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot reach the FastAPI backend. Start it with: .\\.venv\\Scripts\\uvicorn.exe backend.api:app --port 8000",
+      0
+    );
+  }
+
+  if (!resp.ok) {
+    let detail = `Backend returned HTTP ${resp.status}`;
+    try {
+      const data = await resp.json();
+      if (typeof data?.detail === "string") {
+        detail = data.detail;
+      }
+    } catch {
+      // keep default detail
+    }
+    throw new ApiError(detail, resp.status);
+  }
+
+  return (await resp.json()) as T;
+}
+
+export function getHealth(): Promise<HealthStatus> {
+  return fetchJson<HealthStatus>("/health");
+}
+
+export function getDashboardSummary(): Promise<DashboardSummary> {
+  return fetchJson<DashboardSummary>("/dashboard/summary");
+}
+
+export function getSystemInfo(): Promise<SystemInfo> {
+  return fetchJson<SystemInfo>("/system/info");
+}
+
+export function listInspections(
+  mediaType?: "image" | "video",
+  limit = 50
+): Promise<InspectionSummary[]> {
+  const qs = buildInspectionFilterQuery({ mediaType: mediaType ?? "", limit });
+  return fetchJson<InspectionSummary[]>(`/inspections?${qs}`);
+}
+
+export function searchInspections(
+  filters: InspectionFilterParams
+): Promise<InspectionSummary[]> {
+  const qs = buildInspectionFilterQuery(filters);
+  return fetchJson<InspectionSummary[]>(`/inspections?${qs}`);
+}
+
+export function getInspectionDetail(
+  inspectionId: number
+): Promise<InspectionDetail> {
+  return fetchJson<InspectionDetail>(`/inspections/${inspectionId}`);
+}
+
+export function detectImage(
+  file: File,
+  inspectorNote: string,
+  confThreshold = 0.25,
+  tiling = false,
+  crossClassNms = false
+): Promise<InspectionDetail> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("inspector_note", inspectorNote);
+  form.append("conf_threshold", String(confThreshold));
+  form.append("tiling", String(tiling));
+  form.append("cross_class_nms", String(crossClassNms));
+  return fetchJson<InspectionDetail>("/detect/image", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function detectVideo(
+  file: File,
+  sampleIntervalSec: number,
+  inspectorNote: string,
+  confThreshold = 0.25
+): Promise<VideoInspectionResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("sample_interval_sec", String(sampleIntervalSec));
+  form.append("inspector_note", inspectorNote);
+  form.append("conf_threshold", String(confThreshold));
+  return fetchJson<VideoInspectionResult>("/detect/video", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function updateDetectionReview(
+  inspectionId: number,
+  predictionId: number,
+  status: ReviewStatus,
+  reviewerNote: string,
+  correctedClassName?: string | null
+): Promise<{ updated: boolean; status: string; corrected_class_name?: string | null }> {
+  return fetchJson<{ updated: boolean; status: string; corrected_class_name?: string | null }>(
+    `/inspections/${inspectionId}/detections/${predictionId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status,
+        reviewer_note: reviewerNote,
+        corrected_class_name: correctedClassName || null,
+      }),
+    }
+  );
+}
+
+export function addManualObservation(
+  inspectionId: number,
+  className: string,
+  bboxXyxy: [number, number, number, number],
+  note: string,
+  timestampSec?: number | null,
+  frameIndex?: number | null
+): Promise<ManualObservation> {
+  return fetchJson<ManualObservation>(
+    `/inspections/${inspectionId}/manual-observations`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        class_name: className,
+        bbox_xyxy: bboxXyxy,
+        note,
+        timestamp_sec: timestampSec ?? null,
+        frame_index: frameIndex ?? null,
+      }),
+    }
+  );
+}
+
+export function deleteManualObservation(
+  inspectionId: number,
+  obsId: number
+): Promise<{ deleted: boolean }> {
+  return fetchJson<{ deleted: boolean }>(
+    `/inspections/${inspectionId}/manual-observations/${obsId}`,
+    { method: "DELETE" }
+  );
+}
+
+export function runVlmVerification(
+  inspectionId: number
+): Promise<VlmVerification> {
+  return fetchJson<VlmVerification>(`/inspections/${inspectionId}/vlm-verify`, {
+    method: "POST",
+  });
+}
+
+export function generateInspectionPlaybook(
+  inspectionId: number,
+  topK = 6
+): Promise<RagAskResponse> {
+  return fetchJson<RagAskResponse>(
+    `/inspections/${inspectionId}/playbook?top_k=${topK}`,
+    { method: "POST" }
+  );
+}
+
+export function updateInspectionNote(
+  inspectionId: number,
+  inspectorNote: string
+): Promise<{ updated: boolean; inspector_note: string }> {
+  return fetchJson<{ updated: boolean; inspector_note: string }>(
+    `/inspections/${inspectionId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inspector_note: inspectorNote }),
+    }
+  );
+}
+
+export function askRag(
+  question: string,
+  inspectionId: number | null,
+  topK = 5,
+  mode: "qa" | "playbook" = "qa"
+): Promise<RagAskResponse> {
+  return fetchJson<RagAskResponse>("/rag/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question,
+      inspection_id: inspectionId,
+      top_k: topK,
+      mode,
+    }),
+  });
+}
+
+export function getRagHistory(
+  inspectionId?: number | null,
+  limit = 30
+): Promise<GuidanceHistoryItem[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (inspectionId !== null && inspectionId !== undefined) {
+    params.set("inspection_id", String(inspectionId));
+  }
+  return fetchJson<GuidanceHistoryItem[]>(`/rag/history?${params.toString()}`);
+}
+
+export function getSourceMediaUrl(inspectionId: number): string {
+  return `${API_BASE}/media/inspections/${inspectionId}/source`;
+}
+
+export function getEvidenceMediaUrl(
+  inspectionId: number,
+  evidenceRef: string
+): string {
+  return `${API_BASE}/media/inspections/${inspectionId}/evidence/${encodeURIComponent(evidenceRef)}`;
+}
+
+export function getReportDownloadUrl(
+  inspectionId: number,
+  format: "pdf" | "csv"
+): string {
+  return `${API_BASE}/reports/${inspectionId}?format=${format}`;
+}
+
+export function getRagDocumentPdfUrl(
+  sourceId: string,
+  pageNumber?: number
+): string {
+  const base = `${API_BASE}/rag/documents/${encodeURIComponent(sourceId)}/pdf`;
+  return pageNumber ? `${base}#page=${pageNumber}` : base;
+}
+
+export function getActiveLearningExportUrl(): string {
+  return `${API_BASE}/datasets/active-learning-export`;
+}

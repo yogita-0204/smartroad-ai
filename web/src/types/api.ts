@@ -1,0 +1,290 @@
+export type ReviewStatus = "pending" | "confirmed" | "rejected" | "uncertain";
+
+export interface ClassDistributionItem {
+  class_name: string;
+  description: string;
+  count: number;
+}
+
+export interface RecentInspectionRow {
+  id: number;
+  media_type: "image" | "video" | string;
+  media_ref: string;
+  created_at: string;
+  inspector_note: string;
+  prediction_count: number;
+  confirmed_count: number;
+  pending_count: number;
+}
+
+export interface ServiceReadiness {
+  weights_ready: boolean;
+  rag_index_ready: boolean;
+  doc_count: number;
+  chunk_count: number;
+  llm_configured: boolean;
+  onnx_ready?: boolean;
+}
+
+export interface HumanAgreementStats {
+  decisive_reviewed: number;
+  confirmed_total: number;
+  rejected_total: number;
+  reclassified_total: number;
+  manual_added_total: number;
+  field_precision_rate: number | null;
+  per_class?: Record<
+    string,
+    { confirmed_same: number; reclassified: number; rejected: number }
+  >;
+}
+
+export interface DashboardSummary {
+  total_inspections: number;
+  total_detections: number;
+  total_guidance_queries: number;
+  manual_observation_count?: number;
+  review_status_counts: {
+    pending: number;
+    confirmed: number;
+    rejected: number;
+    uncertain: number;
+    [key: string]: number;
+  };
+  class_distribution: ClassDistributionItem[];
+  confirmed_class_distribution?: ClassDistributionItem[];
+  human_agreement?: HumanAgreementStats;
+  recent_inspections: RecentInspectionRow[];
+  services: ServiceReadiness;
+}
+
+export interface HealthStatus {
+  status: string;
+  weights_ready: boolean;
+  rag_index_ready: boolean;
+  onnx_ready?: boolean;
+}
+
+export interface Prediction {
+  id: number;
+  class_id: number;
+  class_name: string;
+  confidence: number;
+  bbox_xyxy: [number, number, number, number] | number[];
+  timestamp_sec: number | null;
+  frame_index: number | null;
+  model_name: string;
+  model_version: string;
+  evidence_ref: string | null;
+  track_id?: number | null;
+  calibrated_precision?: number | null;
+  reliability_tier?: "high" | "moderate" | "low" | string | null;
+  review_status: ReviewStatus | string;
+  reviewer_note: string;
+  reviewed_at: string | null;
+  corrected_class_name?: string | null;
+}
+
+export interface ManualObservation {
+  id: number;
+  inspection_id: number;
+  class_id: number;
+  class_name: string;
+  bbox_xyxy: [number, number, number, number] | number[];
+  timestamp_sec: number | null;
+  frame_index: number | null;
+  note: string;
+  created_at: string;
+}
+
+export interface VlmPredictionNote {
+  prediction_id: number;
+  agreement: "agree" | "uncertain" | "possible_false_positive" | "possible_reclassify" | string;
+  suggested_class: string | null;
+  visual_cues: string[];
+  rationale: string;
+}
+
+export interface VlmVerification {
+  inspection_id: number;
+  provider_used: string;
+  surface_assessment: string;
+  per_prediction_reviews: VlmPredictionNote[];
+  potential_missed_distresses: string[];
+  suggested_rag_questions: string[];
+  advisory_notice: string;
+  created_at?: string;
+}
+
+export interface QualityReport {
+  width?: number;
+  height?: number;
+  blur_laplacian_var?: number;
+  mean_luma?: number;
+  dark_pixel_ratio?: number;
+  bright_glare_ratio?: number;
+  is_blurry?: boolean;
+  is_underexposed?: boolean;
+  is_overexposed_glare?: boolean;
+  is_low_resolution?: boolean;
+  status?: "good" | "caution" | "poor" | string;
+  warnings?: string[];
+  blurry_frames?: number;
+  underexposed_frames?: number;
+  glare_frames?: number;
+}
+
+export interface InspectionSummary {
+  id: number;
+  media_type: "image" | "video" | string;
+  media_ref: string;
+  created_at: string;
+  inspector_note: string;
+  prediction_count?: number;
+  confirmed_count?: number;
+  rejected_count?: number;
+  uncertain_count?: number;
+  pending_count?: number;
+  classes_detected?: string[];
+  guidance_count?: number;
+}
+
+export interface RagCitation {
+  evidence_tag?: string;
+  source_id?: string;
+  source_title?: string;
+  page_number?: number;
+  section_heading?: string;
+  chunk_id?: string;
+  score?: number;
+  bm25_score?: number;
+  possible_table_flag?: boolean;
+  snippet?: string;
+}
+
+export interface GuidanceHistoryItem {
+  id: number;
+  inspection_id: number | null;
+  question: string;
+  answer: string;
+  abstained: boolean;
+  citations: RagCitation[];
+  created_at: string;
+  max_retrieval_score?: number | null;
+  provider_used?: string;
+  mode?: "qa" | "playbook" | string;
+  grounding_verified?: boolean;
+}
+
+export interface HeuristicEvent {
+  group_id: number;
+  class_id: number;
+  class_name: string;
+  start_sec: number;
+  end_sec: number;
+  observation_count: number;
+  max_confidence: number;
+  is_certified_unique_count: boolean;
+  track_id?: number | null;
+}
+
+export interface InspectionDetail {
+  inspection: InspectionSummary;
+  predictions: Prediction[];
+  manual_observations?: ManualObservation[];
+  guidance_history: GuidanceHistoryItem[];
+  heuristic_events?: HeuristicEvent[];
+  quality?: QualityReport;
+  inference_meta?: {
+    conf_threshold?: number;
+    imgsz?: number;
+    runtime_backend?: string;
+    tiling_used?: boolean;
+    cross_class_nms?: boolean;
+    video_metrics?: VideoMetrics;
+  };
+  latest_vlm?: VlmVerification | null;
+}
+
+export interface VideoMetrics {
+  duration_sec: number | null;
+  width: number;
+  height: number;
+  source_fps: number | null;
+  sample_interval_sec: number;
+  total_frames_read: number;
+  sampled_frames: number;
+  failed_frames: number;
+  missing_timestamp_frames: number;
+  elapsed_sec: number;
+  effective_processed_fps: number;
+  peak_rss_mb: number;
+  conf_threshold?: number;
+  blurry_frames?: number;
+  underexposed_frames?: number;
+  glare_frames?: number;
+  quality_status?: string;
+  quality_warnings?: string[];
+}
+
+export interface VideoInspectionResult {
+  detail: InspectionDetail;
+  metrics: VideoMetrics;
+  heuristic_events: HeuristicEvent[];
+}
+
+export interface RagAskResponse {
+  question: string;
+  answer: string;
+  abstained: boolean;
+  max_retrieval_score: number;
+  provider_used: string;
+  citations: RagCitation[];
+  inspection_context_used: boolean;
+  cited_tags?: string[];
+  grounding_verified?: boolean;
+  mode?: string;
+}
+
+export interface SystemDocumentInfo {
+  source_id: string;
+  title: string;
+  identifier: string;
+  edition: string;
+  publication_date: string;
+  amendments: string;
+  source_url: string;
+  license_status: string;
+  local_filename: string;
+  sha256: string;
+  date_acquired_utc: string;
+}
+
+export interface SystemInfo {
+  model: {
+    architecture: string;
+    weights_ready: boolean;
+    onnx_ready?: boolean;
+    active_backend?: string;
+    weights_ref: string;
+    onnx_ref?: string | null;
+    class_map: Record<string, number>;
+    class_descriptions: Record<string, string>;
+    training_metrics: Record<string, unknown> | null;
+    calibration?: Record<string, unknown> | null;
+    status_note: string;
+  };
+  dataset: Record<string, unknown> | null;
+  rag: {
+    embedding_model: string;
+    index_ready: boolean;
+    chunk_count: number;
+    dimension: number;
+    index_bytes: number;
+    built_utc: string | null;
+    min_similarity_threshold: number;
+    llm_provider: string;
+    llm_configured: boolean;
+    documents: SystemDocumentInfo[];
+  };
+}

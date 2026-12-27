@@ -1,0 +1,23 @@
+# Phase 2 v2 YOLO11n fine-tuning configuration (balanced India+Czech+Japan on Kaggle GPU)
+model_weights: yolo11n.pt
+imgsz: 800
+epochs: 100
+patience: 25
+cos_lr: true
+close_mosaic: 15
+mixup: 0.0
+# Tried in order if CUDA out-of-memory occurs on Kaggle/Colab GPU
+batch_candidates:
+  - 16
+  - 8
+  - 4
+workers: 2
+seed: 42
+optimizer: auto
+lr0: 0.01
+
+# Held-out test evaluation settings (standard PR curve + operating point)
+eval_conf_pr: 0.001
+eval_conf_operating: 0.20
+eval_iou: 0.50
+max_train_empty_ratio: 0.20

@@ -1,0 +1,28 @@
+# Phase 2 v3 crack-preserving YOLO11n training config (cloud GPU)
+model_weights: yolo11n.pt
+imgsz: 800
+epochs: 120
+patience: 30
+cos_lr: true
+close_mosaic: 20
+mixup: 0.0
+# Protect thin linear cracks (D00/D10) from aggressive scaling or cutout erasing
+erasing: 0.0
+scale: 0.30
+degrees: 5.0
+perspective: 0.0002
+mosaic: 0.8
+batch_candidates:
+  - 16
+  - 8
+  - 4
+workers: 2
+seed: 42
+optimizer: auto
+lr0: 0.01
+
+eval_conf_pr: 0.001
+eval_conf_operating: 0.20
+eval_iou: 0.50
+max_train_empty_ratio: 0.20
+road_roi_dhash: true

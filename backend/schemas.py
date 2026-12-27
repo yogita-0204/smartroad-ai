@@ -1,0 +1,202 @@
+"""Pydantic request/response schemas for the SmartRoad AI FastAPI service."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class PredictionOut(BaseModel):
+    id: int
+    class_id: int
+    class_name: str
+    confidence: float
+    bbox_xyxy: list[float]
+    timestamp_sec: float | None = None
+    frame_index: int | None = None
+    model_name: str
+    model_version: str
+    evidence_ref: str | None = None
+    track_id: int | None = None
+    calibrated_precision: float | None = None
+    reliability_tier: str | None = None
+    review_status: str
+    reviewer_note: str
+    reviewed_at: str | None = None
+    corrected_class_name: str | None = None
+
+
+class ManualObservationIn(BaseModel):
+    class_name: str = Field(..., pattern="^(D00|D10|D20|D40)$")
+    bbox_xyxy: list[float] = Field(..., min_length=4, max_length=4)
+    note: str = Field(default="", max_length=500)
+    timestamp_sec: float | None = None
+    frame_index: int | None = None
+
+
+class ManualObservationOut(BaseModel):
+    id: int
+    inspection_id: int
+    class_id: int
+    class_name: str
+    bbox_xyxy: list[float]
+    timestamp_sec: float | None = None
+    frame_index: int | None = None
+    note: str
+    created_at: str
+
+
+class InspectionSummaryOut(BaseModel):
+    id: int
+    media_type: str
+    media_ref: str
+    created_at: str
+    inspector_note: str
+    prediction_count: int = 0
+    confirmed_count: int = 0
+    rejected_count: int = 0
+    uncertain_count: int = 0
+    pending_count: int = 0
+    classes_detected: list[str] = Field(default_factory=list)
+    guidance_count: int = 0
+
+
+class GuidanceHistoryOut(BaseModel):
+    id: int
+    inspection_id: int | None = None
+    question: str
+    answer: str
+    abstained: bool
+    citations: list[dict]
+    created_at: str
+    max_retrieval_score: float | None = None
+    provider_used: str = ""
+    mode: str = "qa"
+    grounding_verified: bool = True
+
+
+class HeuristicEventOut(BaseModel):
+    group_id: int
+    class_id: int
+    class_name: str
+    start_sec: float
+    end_sec: float
+    observation_count: int
+    max_confidence: float
+    is_certified_unique_count: bool = False
+    track_id: int | None = None
+
+
+class InspectionDetailOut(BaseModel):
+    inspection: InspectionSummaryOut
+    predictions: list[PredictionOut]
+    manual_observations: list[ManualObservationOut] = Field(default_factory=list)
+    guidance_history: list[GuidanceHistoryOut] = Field(default_factory=list)
+    heuristic_events: list[HeuristicEventOut] = Field(default_factory=list)
+    quality: dict = Field(default_factory=dict)
+    inference_meta: dict = Field(default_factory=dict)
+    latest_vlm: dict | None = None
+
+
+class VideoMetricsOut(BaseModel):
+    duration_sec: float | None
+    width: int
+    height: int
+    source_fps: float | None
+    sample_interval_sec: float
+    total_frames_read: int
+    sampled_frames: int
+    failed_frames: int
+    missing_timestamp_frames: int
+    elapsed_sec: float
+    effective_processed_fps: float
+    peak_rss_mb: float
+    conf_threshold: float = 0.25
+    blurry_frames: int = 0
+    underexposed_frames: int = 0
+    glare_frames: int = 0
+    quality_status: str = "good"
+    quality_warnings: list[str] = Field(default_factory=list)
+
+
+class VideoInspectionOut(BaseModel):
+    detail: InspectionDetailOut
+    metrics: VideoMetricsOut
+    heuristic_events: list[HeuristicEventOut]
+
+
+class ReviewUpdateIn(BaseModel):
+    status: str = Field(..., description="One of: pending, confirmed, rejected, uncertain")
+    reviewer_note: str = Field(default="", max_length=1000)
+    corrected_class_name: str | None = Field(
+        default=None,
+        description="Optional human class correction: D00, D10, D20, or D40",
+    )
+
+
+class InspectionNoteUpdateIn(BaseModel):
+    inspector_note: str = Field(default="", max_length=1000)
+
+
+class RagAskIn(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1000)
+    inspection_id: int | None = None
+    top_k: int = Field(default=5, ge=1, le=10)
+    mode: str = Field(default="qa", pattern="^(qa|playbook)$")
+
+
+class RagAskOut(BaseModel):
+    question: str
+    answer: str
+    abstained: bool
+    max_retrieval_score: float
+    provider_used: str
+    citations: list[dict]
+    inspection_context_used: bool
+    cited_tags: list[str] = Field(default_factory=list)
+    grounding_verified: bool = True
+    mode: str = "qa"
+
+
+class ClassDistributionItemOut(BaseModel):
+    class_name: str
+    description: str
+    count: int
+
+
+class RecentInspectionRowOut(BaseModel):
+    id: int
+    media_type: str
+    media_ref: str
+    created_at: str
+    inspector_note: str
+    prediction_count: int
+    confirmed_count: int
+    pending_count: int
+
+
+class ServiceReadinessOut(BaseModel):
+    weights_ready: bool
+    rag_index_ready: bool
+    doc_count: int
+    chunk_count: int
+    llm_configured: bool
+    onnx_ready: bool = False
+
+
+class DashboardSummaryOut(BaseModel):
+    total_inspections: int
+    total_detections: int
+    total_guidance_queries: int
+    manual_observation_count: int = 0
+    review_status_counts: dict[str, int]
+    class_distribution: list[ClassDistributionItemOut]
+    confirmed_class_distribution: list[ClassDistributionItemOut] = Field(default_factory=list)
+    human_agreement: dict = Field(default_factory=dict)
+    recent_inspections: list[RecentInspectionRowOut]
+    services: ServiceReadinessOut
+
+
+class SystemInfoOut(BaseModel):
+    model: dict
+    dataset: dict | None
+    rag: dict

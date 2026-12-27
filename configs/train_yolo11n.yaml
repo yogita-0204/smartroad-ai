@@ -1,0 +1,19 @@
+# Phase 2 YOLO11n fine-tuning configuration (cloud GPU training)
+model_weights: yolo11n.pt
+imgsz: 640
+epochs: 50
+patience: 15
+# Tried in order if CUDA out-of-memory occurs on Kaggle/Colab GPU
+batch_candidates:
+  - 16
+  - 8
+  - 4
+workers: 2
+seed: 42
+optimizer: auto
+lr0: 0.01
+
+# Validation / held-out test evaluation thresholds
+eval_conf: 0.25
+eval_iou: 0.50
+max_failure_samples: 24
