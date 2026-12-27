@@ -349,8 +349,46 @@ export function InspectionsManagerClient() {
       )}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Saved Inspections ({rows.length})</CardTitle>
+          {rows.some((r) => (r.corridor_id || "").trim() !== "") && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-[#94a3b8]">Corridors:</span>
+              {Array.from(
+                rows.reduce((map, r) => {
+                  const cid = (r.corridor_id || "").trim();
+                  if (!cid) return map;
+                  const cur = map.get(cid) ?? { open: 0, resolved: 0 };
+                  if (r.repair_status === "resolved") cur.resolved += 1;
+                  else cur.open += 1;
+                  map.set(cid, cur);
+                  return map;
+                }, new Map<string, { open: number; resolved: number }>())
+              )
+                .slice(0, 6)
+                .map(([cid, counts]) => (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => {
+                      const next = { ...filters, search: cid, offset: 0 };
+                      setFilters(next);
+                      syncUrlParams(next);
+                      void runSearch(next, false);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#1e2d44] bg-[#080d16] px-2.5 py-0.5 text-[#cbd5e1] hover:border-[#38bdf8]"
+                  >
+                    <span className="font-mono font-medium">{cid}</span>
+                    {counts.open > 0 && (
+                      <span className="text-[#fbbf24]">{counts.open} open</span>
+                    )}
+                    {counts.resolved > 0 && (
+                      <span className="text-[#34d399]">{counts.resolved} fixed</span>
+                    )}
+                  </button>
+                ))}
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {loading ? (

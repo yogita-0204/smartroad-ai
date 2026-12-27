@@ -32,6 +32,7 @@ export interface FieldMetadataPayload {
   inspector_name?: string;
   surface_condition?: string;
   triage_priority?: string;
+  privacy_blur?: boolean;
 }
 
 export function buildInspectionFilterQuery(
@@ -145,7 +146,29 @@ export function detectImage(
   if (fieldMeta?.inspector_name) form.append("inspector_name", fieldMeta.inspector_name);
   if (fieldMeta?.surface_condition) form.append("surface_condition", fieldMeta.surface_condition);
   if (fieldMeta?.triage_priority) form.append("triage_priority", fieldMeta.triage_priority);
+  if (fieldMeta?.privacy_blur !== undefined) form.append("privacy_blur", String(fieldMeta.privacy_blur));
   return fetchJson<InspectionDetail>("/detect/image", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function submitCitizenReport(
+  file: File,
+  roadName: string,
+  landmark = "",
+  reporterName = "",
+  note = "",
+  privacyBlur = true
+): Promise<InspectionDetail> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("road_name", roadName);
+  form.append("landmark", landmark);
+  form.append("reporter_name", reporterName);
+  form.append("note", note);
+  form.append("privacy_blur", String(privacyBlur));
+  return fetchJson<InspectionDetail>("/citizen/report", {
     method: "POST",
     body: form,
   });

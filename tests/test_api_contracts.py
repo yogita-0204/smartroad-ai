@@ -708,3 +708,48 @@ def test_video_work_plan_track_dedup_zero_pred_pending_and_d016_reports(tmp_path
     assert "Municipal Operational Work Plan" in full_txt
     assert "After-Repair Verification" in full_txt
     assert "None hrs" not in full_txt
+
+
+def test_citizen_report_and_privacy_blur_masking(tmp_path: Path) -> None:
+    store = InspectionStore(tmp_path / "citizen.db")
+    detector = RoadDamageDetector(
+        conf_threshold=0.20,
+        predict_fn=lambda _: [(3, 0.78, (40.0, 220.0, 140.0, 300.0))],
+        model_name="mock",
+        model_version="v2",
+    )
+    services = AppServices(store=store, storage_root=tmp_path / "storage", detector=detector)
+    client = TestClient(create_app(services))
+
+    # Build synthetic image with sharp checkerboard pixels in upper privacy zone (y < 120)
+    arr = np.full((360, 480, 3), 120, dtype=np.uint8)
+    for r in range(0, 120, 4):
+        arr[r : r + 2, ::4] = 250
+        arr[r + 2 : r + 4, 2::4] = 10
+    img_bytes = cv2.imencode(".jpg", arr)[1].tobytes()
+
+    resp = client.post(
+        "/citizen/report",
+        files={"file": ("citizen_snap.jpg", img_bytes, "image/jpeg")},
+        data={
+            "road_name": "MG Road Ward 7",
+            "landmark": "Near Bus Stand",
+            "reporter_name": "Asha",
+            "note": "Deep pothole near curb",
+            "privacy_blur": "true",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["inspection"]["corridor_id"] == "MG Road Ward 7"
+    assert body["inspection"]["chainage"] == "Near Bus Stand"
+    assert body["inspection"]["triage_priority"] == "Citizen Report"
+    assert body["inference_meta"]["privacy_blur_applied"] is True
+    assert len(body["predictions"]) >= 1
+
+    # Saved source image must have upper background blurred (lower high-freq variance than original)
+    saved_bytes = client.get(f"/media/inspections/{body['inspection']['id']}/source").content
+    saved_arr = cv2.imdecode(np.frombuffer(saved_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+    orig_top_var = float(cv2.Laplacian(arr[:100, :], cv2.CV_64F).var())
+    saved_top_var = float(cv2.Laplacian(saved_arr[:100, :], cv2.CV_64F).var())
+    assert saved_top_var < orig_top_var * 0.25

@@ -214,3 +214,41 @@ def inspect_and_normalize_image(
         raise ValueError(f"Image exceeds safe pixel decompression limit ({max_pixels:,} px).") from exc
     finally:
         Image.MAX_IMAGE_PIXELS = prev_max
+
+
+def apply_horizon_privacy_blur(
+    image_bgr: np.ndarray,
+    top_fraction: float = 0.35,
+) -> np.ndarray:
+    """Apply deterministic Gaussian blur to upper background (horizon/sky/oncoming traffic) before persistence.
+
+    Keeps lower pavement ROI sharp for road distress detection while obscuring upper-frame bystanders/vehicles.
+    """
+    if image_bgr is None or image_bgr.size == 0:
+        return image_bgr
+    frac = max(0.0, min(0.55, float(top_fraction)))
+    h, w = image_bgr.shape[:2]
+    cut_y = int(round(h * frac))
+    if cut_y < 12 or w < 12:
+        return image_bgr
+    out = image_bgr.copy()
+    k = max(21, int(min(h, w) * 0.08) | 1)
+    if k % 2 == 0:
+        k += 1
+    out[:cut_y, :] = cv2.GaussianBlur(out[:cut_y, :], (k, k), 0)
+    return out
+
+
+def save_bgr_clean(image_bgr: np.ndarray, target_path: Path) -> None:
+    """Persist EXIF-free RGB image cleanly after optional privacy masking."""
+    rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+    pil_im = Image.fromarray(rgb)
+    ext = target_path.suffix.lower()
+    if ext in (".jpg", ".jpeg"):
+        pil_im.save(target_path, format="JPEG", quality=92)
+    elif ext == ".png":
+        pil_im.save(target_path, format="PNG")
+    elif ext == ".webp":
+        pil_im.save(target_path, format="WEBP", quality=92)
+    else:
+        pil_im.save(target_path, format="BMP")

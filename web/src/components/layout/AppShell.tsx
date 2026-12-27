@@ -10,6 +10,7 @@ import {
   FolderKanban,
   ImageIcon,
   LayoutDashboard,
+  Megaphone,
   Menu,
   Video,
   X,
@@ -36,6 +37,12 @@ const WORKSPACE_NAV: NavItem[] = [
     label: "Image Studio",
     hint: "Inspect road photos",
     icon: ImageIcon,
+  },
+  {
+    href: "/report",
+    label: "Report Hazard",
+    hint: "Quick citizen intake",
+    icon: Megaphone,
   },
   {
     href: "/inspect/video",
@@ -69,6 +76,7 @@ const ARCHIVE_NAV: NavItem[] = [
 const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
   { match: "/", exact: true, title: "Road Inspection Dashboard" },
   { match: "/inspect/image", title: "Image Inspection Studio" },
+  { match: "/report", title: "Public Hazard Intake" },
   { match: "/inspect/video", title: "Video Inspection Workspace" },
   { match: "/guidance", title: "Maintenance AI & Manuals" },
   { match: "/inspections", title: "Inspection Archive & Reports" },

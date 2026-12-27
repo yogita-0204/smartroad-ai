@@ -61,6 +61,7 @@ export function ImageStudioClient() {
   const [confThreshold, setConfThreshold] = useState(0.22);
   const [useTiling, setUseTiling] = useState(true);
   const [crossClassNms, setCrossClassNms] = useState(false);
+  const [privacyBlur, setPrivacyBlur] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
   const [corridorId, setCorridorId] = useState("");
   const [chainage, setChainage] = useState("");
@@ -175,6 +176,7 @@ export function ImageStudioClient() {
             inspector_name: inspectorName,
             surface_condition: surfaceCondition,
             triage_priority: triagePriority,
+            privacy_blur: privacyBlur,
           }
         );
         lastCreated = created;
@@ -563,6 +565,16 @@ export function ImageStudioClient() {
                       className="accent-[#38bdf8]"
                     />
                     <span>Suppress cross-class overlapping boxes</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={privacyBlur}
+                      disabled={!weightsReady || runningDetect}
+                      onChange={(e) => setPrivacyBlur(e.target.checked)}
+                      className="accent-[#10b981]"
+                    />
+                    <span>Privacy Blur (blur traffic/faces above road before saving)</span>
                   </label>
                 </div>
               </div>

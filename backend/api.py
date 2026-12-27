@@ -51,7 +51,12 @@ from computer_vision.detector import (
     load_calibration_profile,
     validate_image_file,
 )
-from computer_vision.quality import assess_image_quality, inspect_and_normalize_image
+from computer_vision.quality import (
+    apply_horizon_privacy_blur,
+    assess_image_quality,
+    inspect_and_normalize_image,
+    save_bgr_clean,
+)
 from computer_vision.video_processor import (
     ALLOWED_VIDEO_EXTENSIONS,
     MAX_VIDEO_BYTES,
@@ -581,18 +586,18 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             },
         )
 
-    @app.post("/detect/image", response_model=InspectionDetailOut)
-    def detect_image(
-        file: UploadFile = File(...),
-        inspector_note: str = Form(default=""),
-        conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
-        tiling: bool = Form(default=False),
-        cross_class_nms: bool = Form(default=False),
-        corridor_id: str = Form(default=""),
-        chainage: str = Form(default=""),
-        inspector_name: str = Form(default=""),
-        surface_condition: str = Form(default=""),
-        triage_priority: str = Form(default=""),
+    def _run_image_inspection(
+        file: UploadFile,
+        inspector_note: str,
+        conf_threshold: float,
+        tiling: bool,
+        cross_class_nms: bool,
+        privacy_blur: bool,
+        corridor_id: str,
+        chainage: str,
+        inspector_name: str,
+        surface_condition: str,
+        triage_priority: str,
     ) -> InspectionDetailOut:
         detector = svc.get_detector()
         uploads_dir = svc.storage_root / "uploads"
@@ -607,6 +612,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 img_bgr, exif_summary = inspect_and_normalize_image(
                     saved_path, strip_exif_in_place=True
                 )
+                if privacy_blur:
+                    img_bgr = apply_horizon_privacy_blur(img_bgr, top_fraction=0.35)
+                    save_bgr_clean(img_bgr, saved_path)
                 quality_report = assess_image_quality(img_bgr).to_dict()
                 dets = detector.predict_image(
                     saved_path,
@@ -631,6 +639,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "runtime_backend": detector.active_backend,
             "tiling_used": bool(tiling),
             "cross_class_nms": bool(cross_class_nms),
+            "privacy_blur_applied": bool(privacy_blur),
         }
         try:
             insp_id = svc.store.create_inspection(
@@ -663,6 +672,59 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             latest_vlm=None,
             duplicate_of_id=dup_id,
             rate_card=svc.store.get_rate_card(),
+        )
+
+    @app.post("/detect/image", response_model=InspectionDetailOut)
+    def detect_image(
+        file: UploadFile = File(...),
+        inspector_note: str = Form(default=""),
+        conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
+        tiling: bool = Form(default=False),
+        cross_class_nms: bool = Form(default=False),
+        privacy_blur: bool = Form(default=False),
+        corridor_id: str = Form(default=""),
+        chainage: str = Form(default=""),
+        inspector_name: str = Form(default=""),
+        surface_condition: str = Form(default=""),
+        triage_priority: str = Form(default=""),
+    ) -> InspectionDetailOut:
+        return _run_image_inspection(
+            file=file,
+            inspector_note=inspector_note,
+            conf_threshold=conf_threshold,
+            tiling=tiling,
+            cross_class_nms=cross_class_nms,
+            privacy_blur=privacy_blur,
+            corridor_id=corridor_id,
+            chainage=chainage,
+            inspector_name=inspector_name,
+            surface_condition=surface_condition,
+            triage_priority=triage_priority,
+        )
+
+    @app.post("/citizen/report", response_model=InspectionDetailOut)
+    def submit_citizen_report(
+        file: UploadFile = File(...),
+        road_name: str = Form(..., min_length=2, max_length=120),
+        landmark: str = Form(default="", max_length=120),
+        reporter_name: str = Form(default="", max_length=120),
+        note: str = Form(default="", max_length=1000),
+        privacy_blur: bool = Form(default=True),
+    ) -> InspectionDetailOut:
+        """Simplified public/citizen hazard intake creating an open municipal review ticket."""
+        combined_note = note.strip() or "Submitted via Public Citizen Report portal."
+        return _run_image_inspection(
+            file=file,
+            inspector_note=combined_note,
+            conf_threshold=0.22,
+            tiling=True,
+            cross_class_nms=False,
+            privacy_blur=privacy_blur,
+            corridor_id=road_name.strip(),
+            chainage=landmark.strip(),
+            inspector_name=reporter_name.strip() or "Citizen Reporter",
+            surface_condition="",
+            triage_priority="Citizen Report",
         )
 
     @app.post("/detect/video", response_model=VideoInspectionOut)
