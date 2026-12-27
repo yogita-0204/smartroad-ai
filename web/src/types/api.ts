@@ -10,6 +10,8 @@ export interface RecentInspectionRow {
   id: number;
   media_type: "image" | "video" | string;
   media_ref: string;
+  corridor_id?: string;
+  triage_priority?: string;
   created_at: string;
   inspector_note: string;
   prediction_count: number;
@@ -140,6 +142,11 @@ export interface InspectionSummary {
   media_ref: string;
   created_at: string;
   inspector_note: string;
+  corridor_id?: string;
+  chainage?: string;
+  inspector_name?: string;
+  surface_condition?: string;
+  triage_priority?: string;
   prediction_count?: number;
   confirmed_count?: number;
   rejected_count?: number;
@@ -160,6 +167,7 @@ export interface RagCitation {
   bm25_score?: number;
   possible_table_flag?: boolean;
   snippet?: string;
+  full_text?: string;
 }
 
 export interface GuidanceHistoryItem {
@@ -204,6 +212,15 @@ export interface InspectionDetail {
     video_metrics?: VideoMetrics;
   };
   latest_vlm?: VlmVerification | null;
+  exif?: {
+    has_exif?: boolean;
+    captured_at_exif?: string | null;
+    camera_make_model?: string | null;
+    approx_camera_lat?: number | null;
+    approx_camera_lon?: number | null;
+    gps_scope_note?: string | null;
+  };
+  duplicate_of_id?: number | null;
 }
 
 export interface VideoMetrics {

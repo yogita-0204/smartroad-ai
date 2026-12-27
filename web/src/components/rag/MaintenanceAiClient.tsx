@@ -48,6 +48,8 @@ export function MaintenanceAiClient() {
   const [selectedInspectionId, setSelectedInspectionId] = useState<number | null>(
     null
   );
+  const [selectedSourceId, setSelectedSourceId] = useState<string>("");
+  const [expandedChunks, setExpandedChunks] = useState<Record<string, boolean>>({});
   const [mode, setMode] = useState<"qa" | "playbook">("qa");
   const [question, setQuestion] = useState("");
   const [loadingInit, setLoadingInit] = useState(true);
@@ -78,6 +80,8 @@ export function MaintenanceAiClient() {
         if (inspParam && /^\d+$/.test(inspParam)) {
           setSelectedInspectionId(Number(inspParam));
         }
+        const qParam = qs.get("q");
+        if (qParam) setQuestion(qParam);
       }
     } catch (err) {
       setErrorMsg(
@@ -109,7 +113,13 @@ export function MaintenanceAiClient() {
     setErrorMsg(null);
     setHighlightedTag(null);
     try {
-      const res = await askRag(trimmed, selectedInspectionId, 5, mode);
+      const res = await askRag(
+        trimmed,
+        selectedInspectionId,
+        5,
+        mode,
+        selectedSourceId ? [selectedSourceId] : null
+      );
       const updatedHist = await getRagHistory(undefined, 25);
       setHistory(updatedHist);
       setSelectedCitations(res.citations);
@@ -245,6 +255,28 @@ export function MaintenanceAiClient() {
 
                 <div>
                   <label
+                    htmlFor="rag-source-filter"
+                    className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
+                  >
+                    Filter manual scope (optional)
+                  </label>
+                  <select
+                    id="rag-source-filter"
+                    value={selectedSourceId}
+                    onChange={(e) => setSelectedSourceId(e.target.value)}
+                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                  >
+                    <option value="">All approved manuals ({sysInfo?.rag.documents.length ?? 8})</option>
+                    {(sysInfo?.rag.documents ?? []).map((d) => (
+                      <option key={d.source_id} value={d.source_id}>
+                        {d.identifier} — {d.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
                     htmlFor="rag-question-input"
                     className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
                   >
@@ -255,9 +287,9 @@ export function MaintenanceAiClient() {
                     rows={3}
                     maxLength={1000}
                     value={question}
-                    disabled={!ragReady || asking}
+                    disabled={!(sysInfo?.rag.index_ready ?? false) || asking}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask about pothole patching, D20 alligator cracking thin-overlay prep, crack sealing..."
+                    placeholder="Ask about pothole patching, D20 alligator cracking thin-overlay prep, full-depth concrete repair, microsurfacing..."
                     className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-sm text-[#f1f5f9] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none disabled:opacity-50"
                   />
                 </div>
@@ -265,7 +297,7 @@ export function MaintenanceAiClient() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Button
                     type="submit"
-                    disabled={!ragReady || asking || question.trim().length < 2}
+                    disabled={!(sysInfo?.rag.index_ready ?? false) || asking || question.trim().length < 2}
                   >
                     {asking ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -372,6 +404,7 @@ export function MaintenanceAiClient() {
                       <FormattedRagAnswer
                         text={item.answer}
                         onClickCitationTag={handleJumpToCitation}
+                        showCopy={true}
                       />
                     )}
 
@@ -382,6 +415,12 @@ export function MaintenanceAiClient() {
                           <span className="inline-flex items-center gap-1 text-[#34d399]">
                             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                             Verified
+                          </span>
+                        )}
+                        {!item.abstained && item.grounding_verified === false && (
+                          <span className="inline-flex items-center gap-1 text-[#fbbf24]">
+                            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                            Unverified citation tags
                           </span>
                         )}
                       </span>
@@ -462,9 +501,29 @@ export function MaintenanceAiClient() {
                         </div>
                       )}
                       {c.snippet && (
-                        <p className="mt-2 border-l-2 border-[#324869] pl-2.5 text-xs leading-relaxed text-[#94a3b8]">
-                          {c.snippet}
-                        </p>
+                        <div className="mt-2 space-y-1.5 border-l-2 border-[#324869] pl-2.5">
+                          <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#94a3b8]">
+                            {expandedChunks[c.chunk_id ?? String(idx)] && c.full_text
+                              ? c.full_text
+                              : c.snippet}
+                          </p>
+                          {c.full_text && c.full_text.length > (c.snippet?.length ?? 0) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedChunks((prev) => ({
+                                  ...prev,
+                                  [c.chunk_id ?? String(idx)]: !prev[c.chunk_id ?? String(idx)],
+                                }))
+                              }
+                              className="text-[11px] text-[#38bdf8] hover:underline"
+                            >
+                              {expandedChunks[c.chunk_id ?? String(idx)]
+                                ? "Show compact excerpt"
+                                : "Show full source section"}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

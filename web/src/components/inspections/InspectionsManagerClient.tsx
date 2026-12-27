@@ -9,9 +9,11 @@ import {
   ImageIcon,
   RotateCcw,
   Search,
+  Trash2,
   Video,
 } from "lucide-react";
 import {
+  deleteInspection,
   getReportDownloadUrl,
   searchInspections,
   type InspectionFilterParams,
@@ -29,42 +31,99 @@ const INITIAL_FILTERS: InspectionFilterParams = {
   reviewStatus: "",
   dateFrom: "",
   dateTo: "",
-  limit: 100,
+  limit: 50,
+  offset: 0,
 };
+
+function readFiltersFromUrl(): InspectionFilterParams {
+  if (typeof window === "undefined") return INITIAL_FILTERS;
+  const qs = new URLSearchParams(window.location.search);
+  return {
+    search: qs.get("search") ?? "",
+    mediaType: (qs.get("media_type") as "" | "image" | "video") ?? "",
+    damageClass: (qs.get("damage_class") as "" | "D00" | "D10" | "D20" | "D40") ?? "",
+    reviewStatus: (qs.get("review_status") as "" | "pending" | "confirmed" | "rejected" | "uncertain") ?? "",
+    dateFrom: qs.get("date_from") ?? "",
+    dateTo: qs.get("date_to") ?? "",
+    limit: 50,
+    offset: 0,
+  };
+}
 
 export function InspectionsManagerClient() {
   const [filters, setFilters] = useState<InspectionFilterParams>(INITIAL_FILTERS);
   const [rows, setRows] = useState<InspectionSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const runSearch = useCallback(async (activeFilters: InspectionFilterParams) => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const data = await searchInspections(activeFilters);
-      setRows(data);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to query inspections."
-      );
-    } finally {
-      setLoading(false);
-    }
+  const syncUrlParams = useCallback((f: InspectionFilterParams) => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams();
+    if (f.search?.trim()) params.set("search", f.search.trim());
+    if (f.mediaType) params.set("media_type", f.mediaType);
+    if (f.damageClass) params.set("damage_class", f.damageClass);
+    if (f.reviewStatus) params.set("review_status", f.reviewStatus);
+    if (f.dateFrom) params.set("date_from", f.dateFrom);
+    if (f.dateTo) params.set("date_to", f.dateTo);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
   }, []);
 
+  const runSearch = useCallback(
+    async (activeFilters: InspectionFilterParams, append = false) => {
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      setErrorMsg(null);
+      try {
+        const pageSize = activeFilters.limit ?? 50;
+        const data = await searchInspections(activeFilters);
+        setRows((prev) => (append ? [...prev, ...data] : data));
+        setHasMore(data.length >= pageSize);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Failed to query inspections."
+        );
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
-    void runSearch(INITIAL_FILTERS);
+    const initial = readFiltersFromUrl();
+    setFilters(initial);
+    void runSearch(initial);
   }, [runSearch]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    void runSearch(filters);
+    const next = { ...filters, offset: 0 };
+    setFilters(next);
+    syncUrlParams(next);
+    void runSearch(next, false);
   }
 
   function handleReset() {
     setFilters(INITIAL_FILTERS);
-    void runSearch(INITIAL_FILTERS);
+    syncUrlParams(INITIAL_FILTERS);
+    void runSearch(INITIAL_FILTERS, false);
+  }
+
+  async function handleDelete(id: number) {
+    if (typeof window !== "undefined" && !window.confirm(`Delete Inspection #${id} and its uploaded media permanently?`)) {
+      return;
+    }
+    try {
+      await deleteInspection(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
+    }
   }
 
   return (
@@ -351,7 +410,12 @@ export function InspectionsManagerClient() {
                         </div>
                       </td>
                       <td className="max-w-[200px] truncate py-3 pr-3 text-[#94a3b8]">
-                        {row.inspector_note || "—"}
+                        <div>{row.inspector_note || "—"}</div>
+                        {(row.corridor_id || row.triage_priority) && (
+                          <div className="mt-0.5 text-[10px] text-[#38bdf8]">
+                            {[row.corridor_id, row.triage_priority].filter(Boolean).join(" · ")}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-3 font-mono text-[11px] text-[#94a3b8]">
                         {row.created_at.slice(0, 19).replace("T", " ")}
@@ -378,12 +442,43 @@ export function InspectionsManagerClient() {
                           >
                             CSV
                           </a>
+                          <a
+                            href={getReportDownloadUrl(row.id, "json")}
+                            className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#0b111b] px-2 py-1 text-[11px] text-[#94a3b8] hover:text-[#f1f5f9]"
+                          >
+                            JSON
+                          </a>
+                          <button
+                            type="button"
+                            aria-label={`Delete inspection #${row.id}`}
+                            onClick={() => void handleDelete(row.id)}
+                            className="inline-flex items-center rounded border border-[#22324a] bg-[#0b111b] p-1 text-[#94a3b8] hover:border-[#ef4444]/50 hover:text-[#f87171]"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          </button>
                         </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {hasMore && (
+                <div className="mt-4 flex justify-center">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={loadingMore}
+                    onClick={() => {
+                      const next = { ...filters, offset: rows.length };
+                      setFilters(next);
+                      void runSearch(next, true);
+                    }}
+                  >
+                    {loadingMore ? "Loading..." : "Load more inspections"}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

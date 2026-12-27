@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import shutil
+import tempfile
 import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-import cv2
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from backend.schemas import (
+    BulkReviewUpdateIn,
     ClassDistributionItemOut,
     DashboardSummaryOut,
     GuidanceHistoryOut,
@@ -44,10 +48,11 @@ from computer_vision.detector import (
     load_calibration_profile,
     validate_image_file,
 )
-from computer_vision.quality import assess_image_quality
+from computer_vision.quality import assess_image_quality, inspect_and_normalize_image
 from computer_vision.video_processor import (
     ALLOWED_VIDEO_EXTENSIONS,
     MAX_VIDEO_BYTES,
+    ensure_browser_playable_mp4,
     group_temporal_events,
     process_video_incremental,
 )
@@ -63,11 +68,15 @@ from inspection.models import (
     validate_damage_class,
     validate_review_status,
 )
-from inspection.reports import export_inspection_csv, export_inspection_pdf
+from inspection.reports import (
+    export_inspection_csv,
+    export_inspection_json,
+    export_inspection_pdf,
+)
 from rag.config import DEFAULT_GEMINI_MODEL, DEFAULT_MIN_SIMILARITY, EMBEDDING_MODEL_NAME, RagPaths
-from rag.document_registry import load_registry
-from rag.generator import answer_question
-from rag.retriever import FaissRetriever
+from rag.document_registry import load_registry, register_custom_sop_pdf
+from rag.generator import RagRateLimitError, RagUpstreamError, answer_question
+from rag.retriever import FaissRetriever, build_or_load_index
 from rag.vlm import verify_inspection_with_vlm
 
 DEFAULT_WEIGHTS_PATH: Path = REPO_ROOT / "models" / "best.pt"
@@ -97,6 +106,8 @@ class AppServices:
         self.llm_fn = llm_fn
         self.vlm_fn = vlm_fn
         self._lock = threading.Lock()
+        # Bound heavy CV inference on 8GB RAM CPU-only hardware
+        self.cv_semaphore = threading.BoundedSemaphore(2)
 
     def get_detector(self) -> RoadDamageDetector:
         if self.detector is not None:
@@ -107,7 +118,7 @@ class AppServices:
                     raise HTTPException(
                         status_code=503,
                         detail=(
-                            f"Trained detector weights not found at {self.weights_path}. "
+                            "Trained detector weights (models/best.pt) are missing. "
                             "Train YOLO11n on Kaggle GPU and copy best.pt before running inference."
                         ),
                     )
@@ -124,7 +135,13 @@ class AppServices:
                         status_code=503,
                         detail="RAG FAISS index not built yet. Run rag ingestion/index build first.",
                     )
-                self.retriever = FaissRetriever(paths=self.rag_paths)
+                try:
+                    self.retriever = FaissRetriever(paths=self.rag_paths)
+                except (RuntimeError, ValueError, OSError) as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=f"RAG index failed integrity check: {exc}",
+                    ) from exc
         return self.retriever
 
 
@@ -133,8 +150,8 @@ def _safe_save_upload(
     target_dir: Path,
     allowed_exts: tuple[str, ...],
     max_bytes: int,
-) -> tuple[Path, str]:
-    """Validate extension/size and write upload using a server-generated safe filename."""
+) -> tuple[Path, str, str, str]:
+    """Stream upload in 1 MB chunks while computing SHA-256 without buffering 200 MB in RAM."""
     orig_name = Path(upload.filename or "upload").name
     ext = Path(orig_name).suffix.lower()
     if ext not in allowed_exts:
@@ -142,23 +159,38 @@ def _safe_save_upload(
             status_code=400,
             detail=f"Unsupported file extension '{ext}'. Allowed: {allowed_exts}",
         )
-    data = upload.file.read(max_bytes + 1)
-    if not data:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(data) > max_bytes:
-        raise HTTPException(
-            status_code=413,
-            detail=f"Uploaded file exceeds {max_bytes // (1024 * 1024)} MB limit.",
-        )
 
     target_dir.mkdir(parents=True, exist_ok=True)
     safe_name = f"{uuid.uuid4().hex[:12]}{ext}"
     dest = (target_dir / safe_name).resolve()
     if target_dir.resolve() not in dest.parents:
         raise HTTPException(status_code=400, detail="Invalid target upload path.")
-    dest.write_bytes(data)
+
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    chunk_size = 1024 * 1024  # 1 MB streaming chunks
+    try:
+        with dest.open("wb") as out_f:
+            while True:
+                chunk = upload.file.read(chunk_size)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Uploaded file exceeds {max_bytes // (1024 * 1024)} MB limit.",
+                    )
+                hasher.update(chunk)
+                out_f.write(chunk)
+        if total_bytes <= 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
     rel_ref = dest.relative_to(target_dir.parent.resolve()).as_posix()
-    return dest, rel_ref
+    return dest, rel_ref, hasher.hexdigest(), orig_name
 
 
 def _sanitize_guidance_text(answer: str) -> str:
@@ -185,6 +217,7 @@ def _to_detail_schema(
     guidance: list[GuidanceRecord],
     manual_obs: list[ManualObservationRecord] | None = None,
     latest_vlm: dict | None = None,
+    duplicate_of_id: int | None = None,
 ) -> InspectionDetailOut:
     manual_list = manual_obs or []
     pred_items = [
@@ -286,15 +319,22 @@ def _to_detail_schema(
         if p.review_status in status_counts:
             status_counts[p.review_status] += 1
 
-    detected_classes = {effective_confirmed_class(p) for p in preds} | {m.class_name for m in manual_list}
+    detected_classes = {
+        effective_confirmed_class(p) for p in preds if p.review_status != "rejected"
+    } | {m.class_name for m in manual_list}
 
     return InspectionDetailOut(
         inspection=InspectionSummaryOut(
             id=insp.id,
             media_type=insp.media_type,
-            media_ref=Path(insp.file_path).name,
+            media_ref=insp.original_filename or Path(insp.file_path).name,
             created_at=insp.created_at,
             inspector_note=insp.inspector_note,
+            corridor_id=insp.corridor_id,
+            chainage=insp.chainage,
+            inspector_name=insp.inspector_name,
+            surface_condition=insp.surface_condition,
+            triage_priority=insp.triage_priority,
             prediction_count=len(preds),
             confirmed_count=status_counts["confirmed"],
             rejected_count=status_counts["rejected"],
@@ -310,6 +350,8 @@ def _to_detail_schema(
         quality=_parse_json_dict(insp.quality_json),
         inference_meta=inf_meta,
         latest_vlm=latest_vlm,
+        exif=_parse_json_dict(insp.exif_json),
+        duplicate_of_id=duplicate_of_id,
     )
 
 
@@ -348,6 +390,19 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         description="Human-verifiable road-damage inspection and maintenance intelligence API.",
         version="0.2.0",
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Guard against non-finite floats (NaN/Inf) crashing FastAPI's JSONResponse serializer
+        safe_errors = []
+        for err in exc.errors():
+            clean_err = {k: v for k, v in err.items() if k != "input"}
+            if "ctx" in clean_err and isinstance(clean_err["ctx"], dict):
+                clean_err["ctx"] = {ck: str(cv) for ck, cv in clean_err["ctx"].items()}
+            safe_errors.append(clean_err)
+        return JSONResponse(status_code=422, content={"detail": safe_errors})
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -495,29 +550,42 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
         tiling: bool = Form(default=False),
         cross_class_nms: bool = Form(default=False),
+        corridor_id: str = Form(default=""),
+        chainage: str = Form(default=""),
+        inspector_name: str = Form(default=""),
+        surface_condition: str = Form(default=""),
+        triage_priority: str = Form(default=""),
     ) -> InspectionDetailOut:
         detector = svc.get_detector()
         uploads_dir = svc.storage_root / "uploads"
-        saved_path, rel_ref = _safe_save_upload(
+        saved_path, rel_ref, sha256, orig_name = _safe_save_upload(
             file, uploads_dir / "images", ALLOWED_IMAGE_EXTENSIONS, MAX_IMAGE_BYTES
         )
+        dup_id = svc.store.find_inspection_by_sha256(sha256)
         evidence_path = uploads_dir / "evidence" / f"{saved_path.stem}_pred.jpg"
         try:
-            validate_image_file(saved_path)
-            img_bgr = cv2.imread(str(saved_path))
-            if img_bgr is None:
-                raise ValueError(f"OpenCV could not decode image file: {saved_path}")
-            quality_report = assess_image_quality(img_bgr).to_dict()
-            dets = detector.predict_image(
-                saved_path,
-                annotated_output_path=evidence_path,
-                conf_threshold=conf_threshold,
-                use_tiling=tiling,
-                cross_class_nms=cross_class_nms,
-            )
+            with svc.cv_semaphore:
+                validate_image_file(saved_path)
+                img_bgr, exif_summary = inspect_and_normalize_image(
+                    saved_path, strip_exif_in_place=True
+                )
+                quality_report = assess_image_quality(img_bgr).to_dict()
+                dets = detector.predict_image(
+                    saved_path,
+                    annotated_output_path=evidence_path,
+                    conf_threshold=conf_threshold,
+                    use_tiling=tiling,
+                    cross_class_nms=cross_class_nms,
+                    image_bgr=img_bgr,
+                )
         except ValueError as exc:
             saved_path.unlink(missing_ok=True)
+            evidence_path.unlink(missing_ok=True)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            saved_path.unlink(missing_ok=True)
+            evidence_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=500, detail=f"Image detection failed: {type(exc).__name__}") from exc
 
         inf_meta = {
             "conf_threshold": round(float(conf_threshold), 4),
@@ -526,18 +594,32 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "tiling_used": bool(tiling),
             "cross_class_nms": bool(cross_class_nms),
         }
-        insp_id = svc.store.create_inspection(
-            media_type="image",
-            file_path=rel_ref,
-            detections=dets,
-            inspector_note=inspector_note,
-            single_evidence_path=str(evidence_path),
-            quality_meta=quality_report,
-            inference_meta=inf_meta,
-        )
+        try:
+            insp_id = svc.store.create_inspection(
+                media_type="image",
+                file_path=rel_ref,
+                detections=dets,
+                inspector_note=inspector_note,
+                single_evidence_path=str(evidence_path),
+                quality_meta=quality_report,
+                inference_meta=inf_meta,
+                original_filename=orig_name,
+                media_sha256=sha256,
+                corridor_id=corridor_id,
+                chainage=chainage,
+                inspector_name=inspector_name,
+                surface_condition=surface_condition,
+                triage_priority=triage_priority,
+                exif_meta=exif_summary,
+            )
+        except Exception as exc:
+            saved_path.unlink(missing_ok=True)
+            evidence_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=500, detail="Failed to persist inspection record.") from exc
+
         loaded = svc.store.get_inspection(insp_id)
         assert loaded is not None
-        return _to_detail_schema(*loaded, manual_obs=[], latest_vlm=None)
+        return _to_detail_schema(*loaded, manual_obs=[], latest_vlm=None, duplicate_of_id=dup_id)
 
     @app.post("/detect/video", response_model=VideoInspectionOut)
     def detect_video(
@@ -545,24 +627,42 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         sample_interval_sec: float = Form(default=0.5, gt=0.05, le=10.0),
         inspector_note: str = Form(default=""),
         conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
+        corridor_id: str = Form(default=""),
+        chainage: str = Form(default=""),
+        inspector_name: str = Form(default=""),
+        surface_condition: str = Form(default=""),
+        triage_priority: str = Form(default=""),
     ) -> VideoInspectionOut:
         detector = svc.get_detector()
         uploads_dir = svc.storage_root / "uploads"
-        saved_path, rel_ref = _safe_save_upload(
+        saved_path, rel_ref, sha256, orig_name = _safe_save_upload(
             file, uploads_dir / "videos", ALLOWED_VIDEO_EXTENSIONS, MAX_VIDEO_BYTES
         )
+        dup_id = svc.store.find_inspection_by_sha256(sha256)
         ev_dir = uploads_dir / "evidence" / saved_path.stem
+        preview_rel: str | None = None
+        preview_abs = uploads_dir / "videos" / "previews" / f"{saved_path.stem}_h264.mp4"
         try:
-            res = process_video_incremental(
-                video_path=saved_path,
-                detector=detector,
-                sample_interval_sec=sample_interval_sec,
-                evidence_dir=ev_dir,
-                conf_threshold=conf_threshold,
-            )
-        except (ValueError, RuntimeError) as exc:
+            with svc.cv_semaphore:
+                res = process_video_incremental(
+                    video_path=saved_path,
+                    detector=detector,
+                    sample_interval_sec=sample_interval_sec,
+                    evidence_dir=ev_dir,
+                    conf_threshold=conf_threshold,
+                )
+                if ensure_browser_playable_mp4(saved_path, preview_abs):
+                    preview_rel = preview_abs.relative_to(uploads_dir.resolve()).as_posix()
+        except ValueError as exc:
             saved_path.unlink(missing_ok=True)
+            preview_abs.unlink(missing_ok=True)
+            shutil.rmtree(ev_dir, ignore_errors=True)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            saved_path.unlink(missing_ok=True)
+            preview_abs.unlink(missing_ok=True)
+            shutil.rmtree(ev_dir, ignore_errors=True)
+            raise HTTPException(status_code=400 if isinstance(exc, RuntimeError) else 500, detail=str(exc)) from exc
 
         m = res.metrics
         video_metrics_dict = {
@@ -592,22 +692,37 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "imgsz": detector.imgsz,
             "runtime_backend": detector.active_backend,
             "video_metrics": video_metrics_dict,
+            "browser_preview_path": preview_rel,
         }
 
         ev_map = {idx: str(p) for idx, p in res.sampled_frame_paths.items()}
-        insp_id = svc.store.create_inspection(
-            media_type="video",
-            file_path=rel_ref,
-            detections=res.detections,
-            inspector_note=inspector_note,
-            evidence_paths_by_frame=ev_map,
-            quality_meta=quality_meta,
-            inference_meta=inf_meta,
-        )
+        try:
+            insp_id = svc.store.create_inspection(
+                media_type="video",
+                file_path=rel_ref,
+                detections=res.detections,
+                inspector_note=inspector_note,
+                evidence_paths_by_frame=ev_map,
+                quality_meta=quality_meta,
+                inference_meta=inf_meta,
+                original_filename=orig_name,
+                media_sha256=sha256,
+                corridor_id=corridor_id,
+                chainage=chainage,
+                inspector_name=inspector_name,
+                surface_condition=surface_condition,
+                triage_priority=triage_priority,
+            )
+        except Exception as exc:
+            saved_path.unlink(missing_ok=True)
+            preview_abs.unlink(missing_ok=True)
+            shutil.rmtree(ev_dir, ignore_errors=True)
+            raise HTTPException(status_code=500, detail="Failed to persist video inspection.") from exc
+
         loaded = svc.store.get_inspection(insp_id)
         assert loaded is not None
         return VideoInspectionOut(
-            detail=_to_detail_schema(*loaded, manual_obs=[], latest_vlm=None),
+            detail=_to_detail_schema(*loaded, manual_obs=[], latest_vlm=None, duplicate_of_id=dup_id),
             metrics=VideoMetricsOut(
                 **video_metrics_dict,
                 blurry_frames=m.blurry_frames,
@@ -643,9 +758,37 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Inspection not found.")
             insp, preds, _ = loaded
             manual_obs = svc.store.list_manual_observations(payload.inspection_id)
-            context_str = build_inspection_rag_context(insp, preds, manual_obs)
+            latest_vlm = svc.store.get_latest_vlm_verification(payload.inspection_id)
+            events = (
+                group_temporal_events(
+                    [
+                        Detection(
+                            class_id=p.class_id,
+                            class_name=p.class_name,
+                            confidence=p.confidence,
+                            bbox_xyxy=(p.xmin, p.ymin, p.xmax, p.ymax),
+                            model_name=p.model_name,
+                            model_version=p.model_version,
+                            timestamp_sec=p.timestamp_sec,
+                            frame_index=p.frame_index,
+                            track_id=p.track_id,
+                        )
+                        for p in preds
+                        if p.review_status != "rejected"
+                    ]
+                )
+                if insp.media_type == "video" and preds
+                else None
+            )
+            context_str = build_inspection_rag_context(
+                insp,
+                preds,
+                manual_obs,
+                vlm_verification=latest_vlm,
+                heuristic_events=events,
+            )
             retrieval_override = build_inspection_retrieval_query(
-                payload.question, preds, manual_obs
+                payload.question, preds, manual_obs, vlm_verification=latest_vlm
             )
 
         try:
@@ -657,8 +800,11 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 llm_fn=svc.llm_fn,
                 mode=payload.mode,
                 retrieval_query_override=retrieval_override,
+                source_ids=payload.source_ids,
             )
-        except RuntimeError as exc:
+        except RagRateLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except (RagUpstreamError, RuntimeError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
         cites = ans.citations_as_dicts()
@@ -707,10 +853,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             )
 
         retriever = svc.get_retriever()
-        context_str = build_inspection_rag_context(insp, preds, manual_obs)
         latest_vlm = svc.store.get_latest_vlm_verification(inspection_id)
-        if latest_vlm and latest_vlm.get("surface_assessment"):
-            context_str += f"\nAdvisory VLM visual surface cue: {latest_vlm['surface_assessment']}"
+        context_str = build_inspection_rag_context(
+            insp,
+            preds,
+            manual_obs,
+            vlm_verification=latest_vlm,
+        )
 
         cls_phrases = ", ".join(
             f"{c} ({CLASS_DESCRIPTIONS.get(c, c)})" for c in classes
@@ -721,9 +870,10 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             f"traffic safety, and any scope limitations."
         )
         retrieval_q = build_inspection_retrieval_query(
-            f"asphalt maintenance repair preparation materials equipment {cls_phrases}",
+            f"asphalt pavement maintenance repair preparation materials equipment {cls_phrases}",
             preds,
             manual_obs,
+            vlm_verification=latest_vlm,
         )
 
         try:
@@ -736,7 +886,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 mode="playbook",
                 retrieval_query_override=retrieval_q,
             )
-        except RuntimeError as exc:
+        except RagRateLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except (RagUpstreamError, RuntimeError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
         cites = ans.citations_as_dicts()
@@ -777,7 +929,6 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             img_path = _resolve_upload_child_static(uploads_root, Path(insp.file_path))
             target_preds = preds
         else:
-            # For video inspections, verify the highest-confidence sampled evidence frame
             ev_pred = max(
                 (p for p in preds if p.evidence_path),
                 key=lambda p: p.confidence,
@@ -800,7 +951,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 predictions=target_preds,
                 vlm_fn=svc.vlm_fn,
             )
-        except RuntimeError as exc:
+        except RagRateLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except (RagUpstreamError, RuntimeError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -858,9 +1011,45 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             filename=meta.local_filename,
         )
 
+    @app.post("/rag/documents")
+    def upload_custom_sop_document(
+        file: UploadFile = File(...),
+        title: str = Form(...),
+        identifier: str = Form(default="CUSTOM-SOP"),
+        edition: str = Form(default="Organization-Approved Local SOP"),
+    ) -> dict:
+        """Allow orgs to upload their own approved SOP/IRC/DOT PDF locally and rebuild RAG index."""
+        docs_dir = svc.rag_paths.docs_dir
+        saved_pdf, _, _, orig_name = _safe_save_upload(
+            file, docs_dir, (".pdf",), 50 * 1024 * 1024
+        )
+        try:
+            meta = register_custom_sop_pdf(
+                pdf_path=saved_pdf,
+                title=title.strip() or Path(orig_name).stem,
+                identifier=identifier.strip() or "CUSTOM-SOP",
+                edition=edition.strip() or "Local Approved SOP",
+                paths=svc.rag_paths,
+            )
+            idx_meta = build_or_load_index(paths=svc.rag_paths, force_rebuild=True)
+            with svc._lock:
+                svc.retriever = None
+            return {"document": asdict(meta), "index": idx_meta}
+        except Exception as exc:
+            saved_pdf.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/rag/reindex")
+    def rebuild_rag_index() -> dict:
+        meta = build_or_load_index(paths=svc.rag_paths, force_rebuild=True)
+        with svc._lock:
+            svc.retriever = None
+        return meta
+
     @app.get("/inspections", response_model=list[InspectionSummaryOut])
     def list_inspections(
         limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
         media_type: str | None = Query(default=None, pattern="^(image|video)$"),
         search: str | None = Query(default=None, max_length=120),
         damage_class: str | None = Query(default=None, pattern="^(D00|D10|D20|D40)$"),
@@ -878,6 +1067,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             date_from=date_from,
             date_to=date_to,
             limit=limit,
+            offset=offset,
         )
         return [InspectionSummaryOut(**r) for r in rows]
 
@@ -895,7 +1085,15 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         inspection_id: int,
         body: InspectionNoteUpdateIn,
     ) -> dict:
-        ok = svc.store.update_inspection_note(inspection_id, body.inspector_note)
+        ok = svc.store.update_inspection_metadata(
+            inspection_id=inspection_id,
+            inspector_note=body.inspector_note,
+            corridor_id=body.corridor_id,
+            chainage=body.chainage,
+            inspector_name=body.inspector_name,
+            surface_condition=body.surface_condition,
+            triage_priority=body.triage_priority,
+        )
         if not ok:
             raise HTTPException(status_code=404, detail="Inspection not found.")
         return {
@@ -903,6 +1101,53 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "inspection_id": inspection_id,
             "inspector_note": body.inspector_note,
         }
+
+    @app.patch("/inspections/{inspection_id}/detections/bulk")
+    def bulk_update_inspection_reviews(
+        inspection_id: int,
+        body: BulkReviewUpdateIn,
+    ) -> dict:
+        try:
+            clean_status = validate_review_status(body.status)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if svc.store.get_inspection(inspection_id) is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        count = svc.store.bulk_update_reviews(
+            inspection_id=inspection_id,
+            status=clean_status,
+            reviewer_note=body.reviewer_note,
+            min_confidence=body.min_confidence,
+            max_confidence=body.max_confidence,
+            only_pending=body.only_pending,
+        )
+        return {
+            "updated_count": count,
+            "inspection_id": inspection_id,
+            "status": clean_status,
+        }
+
+    @app.delete("/inspections/{inspection_id}")
+    def delete_inspection(inspection_id: int) -> dict:
+        """Delete an inspection record and cleanly remove its uploaded media & evidence files."""
+        deleted = svc.store.delete_inspection(inspection_id)
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        uploads_root = (svc.storage_root / "uploads").resolve()
+        for rel in [deleted.get("file_path"), deleted.get("browser_preview_path")]:
+            if rel:
+                cand = (uploads_root / str(rel)).resolve()
+                if uploads_root in cand.parents and cand.is_file():
+                    cand.unlink(missing_ok=True)
+        for ev in deleted.get("evidence_paths", []) or []:
+            ev_p = Path(str(ev))
+            if ev_p.is_file() and uploads_root in ev_p.resolve().parents:
+                ev_p.unlink(missing_ok=True)
+        if deleted.get("file_path"):
+            ev_sub = (uploads_root / "evidence" / Path(str(deleted["file_path"])).stem).resolve()
+            if uploads_root in ev_sub.parents and ev_sub.is_dir():
+                shutil.rmtree(ev_sub, ignore_errors=True)
+        return {"deleted": True, "inspection_id": inspection_id}
 
     def _resolve_upload_child_static(uploads_root: Path, rel_or_subpath: Path) -> Path:
         if rel_or_subpath.is_absolute() or ".." in rel_or_subpath.parts:
@@ -924,6 +1169,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         if loaded is None:
             raise HTTPException(status_code=404, detail="Inspection not found.")
         insp, _, _ = loaded
+        inf_meta = _parse_json_dict(insp.inference_meta_json)
+        preview_rel = inf_meta.get("browser_preview_path")
+        if insp.media_type == "video" and isinstance(preview_rel, str) and preview_rel.strip():
+            uploads_root = (svc.storage_root / "uploads").resolve()
+            cand = (uploads_root / preview_rel).resolve()
+            if uploads_root in cand.parents and cand.is_file():
+                return FileResponse(path=str(cand), media_type="video/mp4")
         resolved = _resolve_upload_child(Path(insp.file_path))
         return FileResponse(path=str(resolved))
 
@@ -1023,14 +1275,19 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return {"deleted": True, "inspection_id": inspection_id, "obs_id": obs_id}
 
     @app.get("/datasets/active-learning-export")
-    def export_active_learning_zip() -> FileResponse:
-        out_zip = svc.storage_root / "exports" / "smartroad_active_learning_yolo.zip"
+    def export_active_learning_zip(background_tasks: BackgroundTasks) -> FileResponse:
+        export_dir = svc.storage_root / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix="al_", suffix=".zip", dir=str(export_dir))
+        os.close(fd)
+        tmp_zip = Path(tmp_name)
         svc.store.export_active_learning_dataset(
             storage_root=svc.storage_root,
-            output_zip=out_zip,
+            output_zip=tmp_zip,
         )
+        background_tasks.add_task(tmp_zip.unlink, missing_ok=True)
         return FileResponse(
-            path=str(out_zip),
+            path=str(tmp_zip),
             media_type="application/zip",
             filename="smartroad_active_learning_yolo.zip",
         )
@@ -1038,7 +1295,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     @app.get("/reports/{inspection_id}")
     def export_report(
         inspection_id: int,
-        format: str = Query(default="pdf", pattern="^(pdf|csv)$"),
+        background_tasks: BackgroundTasks,
+        format: str = Query(default="pdf", pattern="^(pdf|csv|json)$"),
     ) -> FileResponse:
         loaded = svc.store.get_inspection(inspection_id)
         if loaded is None:
@@ -1047,18 +1305,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         manual_obs = svc.store.list_manual_observations(inspection_id)
         latest_vlm = svc.store.get_latest_vlm_verification(inspection_id)
         export_dir = svc.storage_root / "reports"
-        if format == "csv":
-            out_path = export_inspection_csv(
-                insp,
-                preds,
-                export_dir / f"inspection_{inspection_id}.csv",
-                manual_observations=manual_obs,
-            )
-            return FileResponse(
-                path=str(out_path),
-                media_type="text/csv",
-                filename=f"smartroad_inspection_{inspection_id}.csv",
-            )
+        export_dir.mkdir(parents=True, exist_ok=True)
+
         events = []
         if insp.media_type == "video" and preds:
             dets = [
@@ -1077,18 +1325,53 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             ]
             events = group_temporal_events(dets)
 
-        out_path = export_inspection_pdf(
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f"insp_{inspection_id}_", suffix=f".{format}", dir=str(export_dir)
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        background_tasks.add_task(tmp_path.unlink, missing_ok=True)
+
+        if format == "csv":
+            export_inspection_csv(
+                insp,
+                preds,
+                tmp_path,
+                manual_observations=manual_obs,
+            )
+            return FileResponse(
+                path=str(tmp_path),
+                media_type="text/csv",
+                filename=f"smartroad_inspection_{inspection_id}.csv",
+            )
+        if format == "json":
+            export_inspection_json(
+                insp,
+                preds,
+                guid,
+                tmp_path,
+                manual_observations=manual_obs,
+                vlm_verification=latest_vlm,
+                heuristic_events=events,
+            )
+            return FileResponse(
+                path=str(tmp_path),
+                media_type="application/json",
+                filename=f"smartroad_inspection_{inspection_id}_worklist.json",
+            )
+
+        export_inspection_pdf(
             insp,
             preds,
             guid,
-            export_dir / f"inspection_{inspection_id}.pdf",
+            tmp_path,
             manual_observations=manual_obs,
             vlm_verification=latest_vlm,
             heuristic_events=events,
             storage_root=svc.storage_root,
         )
         return FileResponse(
-            path=str(out_path),
+            path=str(tmp_path),
             media_type="application/pdf",
             filename=f"smartroad_inspection_{inspection_id}.pdf",
         )

@@ -160,3 +160,30 @@ def test_quality_tiling_and_spatial_tracking_split(tmp_path: Path) -> None:
     assert len(tiled_dets) == 1
     assert tiled_dets[0].bbox_xyxy[1] >= 200.0  # offset by y0 = 0.35 * 600 = 210
 
+    # Calibration lookup must ignore single-sample tail bins (count < 5)
+    from computer_vision.detector import lookup_calibrated_precision
+    from computer_vision.quality import inspect_and_normalize_image
+
+    fake_cal = {
+        "classes": {
+            "D10": {
+                "confidence_bins": [
+                    {"range": [0.30, 0.45], "count": 23, "empirical_precision": 0.652},
+                    {"range": [0.45, 0.65], "count": 1, "empirical_precision": 1.0},
+                    {"range": [0.65, 1.00], "count": 0, "empirical_precision": None},
+                ]
+            }
+        }
+    }
+    prec, tier = lookup_calibrated_precision("D10", 0.72, fake_cal)
+    assert prec == 0.652
+    assert tier == "high"
+
+    # EXIF inspect & normalize handles JPEG safely and reports no EXIF cleanly
+    norm_p = tmp_path / "norm_test.jpg"
+    cv2.imwrite(str(norm_p), sharp)
+    out_bgr, exif_meta = inspect_and_normalize_image(norm_p, strip_exif_in_place=True)
+    assert out_bgr.shape[:2] == (720, 1280)
+    assert exif_meta["has_exif"] is False
+
+

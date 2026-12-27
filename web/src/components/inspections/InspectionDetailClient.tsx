@@ -2,20 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
   BookOpenCheck,
   Download,
+  ExternalLink,
   Loader2,
   Save,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   addManualObservation,
+  bulkUpdateDetectionReviews,
+  deleteInspection,
+  deleteManualObservation,
   generateInspectionPlaybook,
   getEvidenceMediaUrl,
   getInspectionDetail,
+  getRagDocumentPdfUrl,
   getReportDownloadUrl,
   getSourceMediaUrl,
   runVlmVerification,
@@ -39,10 +46,15 @@ export function InspectionDetailClient({
 }: {
   inspectionId: number;
 }) {
+  const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [detail, setDetail] = useState<InspectionDetail | null>(null);
   const [selectedPredId, setSelectedPredId] = useState<number | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [corridorDraft, setCorridorDraft] = useState("");
+  const [chainageDraft, setChainageDraft] = useState("");
+  const [surfaceDraft, setSurfaceDraft] = useState("");
+  const [triageDraft, setTriageDraft] = useState("");
   const [pendingManualBox, setPendingManualBox] = useState<
     [number, number, number, number] | null
   >(null);
@@ -53,6 +65,7 @@ export function InspectionDetailClient({
   const [savingNote, setSavingNote] = useState(false);
   const [runningVlm, setRunningVlm] = useState(false);
   const [runningPlaybook, setRunningPlaybook] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -65,6 +78,10 @@ export function InspectionDetailClient({
       const data = await getInspectionDetail(inspectionId);
       setDetail(data);
       setNoteDraft(data.inspection.inspector_note ?? "");
+      setCorridorDraft(data.inspection.corridor_id ?? "");
+      setChainageDraft(data.inspection.chainage ?? "");
+      setSurfaceDraft(data.inspection.surface_condition ?? "");
+      setTriageDraft(data.inspection.triage_priority ?? "");
       setSelectedPredId(data.predictions[0]?.id ?? null);
     } catch (err) {
       setErrorMsg(
@@ -122,16 +139,59 @@ export function InspectionDetailClient({
     setNoteMsg(null);
     setErrorMsg(null);
     try {
-      await updateInspectionNote(inspectionId, noteDraft);
+      await updateInspectionNote(inspectionId, noteDraft, {
+        corridor_id: corridorDraft,
+        chainage: chainageDraft,
+        surface_condition: surfaceDraft,
+        triage_priority: triageDraft,
+      });
       const refreshed = await getInspectionDetail(inspectionId);
       setDetail(refreshed);
-      setNoteMsg("Inspection note updated.");
+      setNoteMsg("Inspection metadata & note updated.");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to update inspection note."
       );
     } finally {
       setSavingNote(false);
+    }
+  }
+
+  async function handleBulkReview(
+    status: ReviewStatus,
+    opts?: { minConfidence?: number; maxConfidence?: number }
+  ) {
+    await bulkUpdateDetectionReviews(inspectionId, status, opts);
+    const refreshed = await getInspectionDetail(inspectionId);
+    setDetail(refreshed);
+  }
+
+  async function handleDeleteManualObs(obsId: number) {
+    try {
+      await deleteManualObservation(inspectionId, obsId);
+      const refreshed = await getInspectionDetail(inspectionId);
+      setDetail(refreshed);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to remove manual observation."
+      );
+    }
+  }
+
+  async function handleDeleteInspection() {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete Inspection #${inspectionId} and its media permanently?`)
+    ) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteInspection(inspectionId);
+      router.push("/inspections");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
+      setDeleting(false);
     }
   }
 
@@ -271,12 +331,29 @@ export function InspectionDetailClient({
             Export CSV
           </a>
           <a
+            href={getReportDownloadUrl(inspectionId, "json")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#22324a] bg-[#172334] px-3 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Worklist JSON
+          </a>
+          <a
             href={getReportDownloadUrl(inspectionId, "pdf")}
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-xs font-medium text-[#0b111b] hover:bg-[#7dd3fc]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export PDF
           </a>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={deleting}
+            onClick={() => void handleDeleteInspection()}
+            aria-label="Delete inspection"
+          >
+            <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
@@ -398,6 +475,37 @@ export function InspectionDetailClient({
                   )}
                 </>
               )}
+              {(detail.manual_observations ?? []).length > 0 && (
+                <div className="space-y-1.5 border-t border-[#22324a] pt-3">
+                  <div className="text-xs font-medium text-[#34d399]">
+                    Inspector-Added Missed Defects ({detail.manual_observations!.length})
+                  </div>
+                  {detail.manual_observations!.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between rounded border border-[#22324a] bg-[#0b111b] px-3 py-1.5 text-xs"
+                    >
+                      <span>
+                        <span className="font-mono font-semibold text-[#34d399]">
+                          M{m.id} {m.class_name}
+                        </span>{" "}
+                        <span className="text-[#94a3b8]">
+                          [{m.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
+                          {m.note ? ` · ${m.note}` : ""}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Delete manual observation ${m.id}`}
+                        onClick={() => void handleDeleteManualObs(m.id)}
+                        className="text-[#94a3b8] hover:text-[#f87171]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -407,6 +515,36 @@ export function InspectionDetailClient({
               events={detail.heuristic_events ?? []}
               onSeekTimestamp={seekVideo}
             />
+          )}
+
+          {detail.exif?.has_exif && (
+            <Card className="border-[#22324a]">
+              <CardContent className="space-y-1 p-3.5 text-xs text-[#94a3b8]">
+                <div className="font-semibold text-[#f1f5f9]">
+                  Extracted Camera EXIF Telemetry (Stripped from Stored Media Copy)
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
+                  {detail.exif.captured_at_exif && (
+                    <span>Captured: {detail.exif.captured_at_exif}</span>
+                  )}
+                  {detail.exif.camera_make_model && (
+                    <span>Device: {detail.exif.camera_make_model}</span>
+                  )}
+                  {detail.exif.approx_camera_lat !== null &&
+                    detail.exif.approx_camera_lat !== undefined && (
+                      <span>
+                        Approx Camera Pos: {detail.exif.approx_camera_lat},{" "}
+                        {detail.exif.approx_camera_lon}
+                      </span>
+                    )}
+                </div>
+                {detail.exif.gps_scope_note && (
+                  <p className="text-[11px] text-[#fbbf24]">
+                    {detail.exif.gps_scope_note}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
           )}
 
           {detail.latest_vlm && (
@@ -425,6 +563,24 @@ export function InspectionDetailClient({
                     {detail.latest_vlm.potential_missed_distresses.join("; ")}
                   </p>
                 )}
+                {detail.latest_vlm.suggested_rag_questions?.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[11px] font-medium text-[#94a3b8]">
+                      Suggested Maintenance AI Follow-ups:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detail.latest_vlm.suggested_rag_questions.map((sq, i) => (
+                        <Link
+                          key={i}
+                          href={`/guidance?inspectionId=${detail.inspection.id}&q=${encodeURIComponent(sq)}`}
+                          className="rounded border border-[#22324a] bg-[#0b111b] px-2 py-1 text-[11px] text-[#38bdf8] hover:border-[#38bdf8]"
+                        >
+                          {sq}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <p className="text-[11px] text-[#64748b]">
                   {detail.latest_vlm.advisory_notice}
                 </p>
@@ -434,9 +590,51 @@ export function InspectionDetailClient({
 
           <Card>
             <CardHeader>
-              <CardTitle>Inspector Notes</CardTitle>
+              <CardTitle>Field Metadata & Inspector Notes</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <input
+                  type="text"
+                  value={corridorDraft}
+                  onChange={(e) => setCorridorDraft(e.target.value)}
+                  placeholder="Corridor (e.g., NH-48)"
+                  aria-label="Corridor ID"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                />
+                <input
+                  type="text"
+                  value={chainageDraft}
+                  onChange={(e) => setChainageDraft(e.target.value)}
+                  placeholder="Chainage (e.g., KM 12+400)"
+                  aria-label="Chainage"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                />
+                <select
+                  value={surfaceDraft}
+                  onChange={(e) => setSurfaceDraft(e.target.value)}
+                  aria-label="Surface condition"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                >
+                  <option value="">Surface condition...</option>
+                  <option value="dry">Dry</option>
+                  <option value="wet">Wet / damp</option>
+                  <option value="shadowed">Heavy shadow</option>
+                  <option value="patched">Previously patched</option>
+                </select>
+                <select
+                  value={triageDraft}
+                  onChange={(e) => setTriageDraft(e.target.value)}
+                  aria-label="Crew triage priority"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                >
+                  <option value="">Triage queue...</option>
+                  <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
+                  <option value="Scheduled Patching">Scheduled Patching</option>
+                  <option value="Monitor">Monitor</option>
+                  <option value="Resolved">Resolved</option>
+                </select>
+              </div>
               <textarea
                 id="inspection-notes"
                 name="inspection_notes"
@@ -456,7 +654,7 @@ export function InspectionDetailClient({
                   onClick={() => void handleSaveNote()}
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  {savingNote ? "Saving..." : "Save note"}
+                  {savingNote ? "Saving..." : "Save field metadata & note"}
                 </Button>
                 {noteMsg && (
                   <span className="text-xs text-[#34d399]" role="status">
@@ -501,7 +699,27 @@ export function InspectionDetailClient({
                         {g.abstained ? "Abstained" : "Grounded"}
                       </Badge>
                     </div>
-                    <FormattedRagAnswer text={g.answer} />
+                    <FormattedRagAnswer text={g.answer} showCopy={true} />
+                    {g.citations && g.citations.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#22324a] pt-2">
+                        {g.citations.map((c, ci) => (
+                          <a
+                            key={ci}
+                            href={
+                              c.source_id
+                                ? getRagDocumentPdfUrl(c.source_id, c.page_number)
+                                : "#"
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#111a28] px-2 py-0.5 text-[10px] text-[#38bdf8] hover:border-[#38bdf8]"
+                          >
+                            {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number}
+                            <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -526,6 +744,7 @@ export function InspectionDetailClient({
               }
             }}
             onSaveReview={handleSaveReview}
+            onBulkReview={handleBulkReview}
           />
         </div>
       </div>

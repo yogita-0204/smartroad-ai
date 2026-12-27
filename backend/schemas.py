@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import math
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class PredictionOut(BaseModel):
@@ -32,6 +34,13 @@ class ManualObservationIn(BaseModel):
     timestamp_sec: float | None = None
     frame_index: int | None = None
 
+    @field_validator("bbox_xyxy")
+    @classmethod
+    def check_finite_bbox(cls, v: list[float]) -> list[float]:
+        if not all(isinstance(x, (int, float)) and math.isfinite(float(x)) for x in v):
+            raise ValueError("Bounding box coordinates must be finite numbers.")
+        return v
+
 
 class ManualObservationOut(BaseModel):
     id: int
@@ -51,6 +60,11 @@ class InspectionSummaryOut(BaseModel):
     media_ref: str
     created_at: str
     inspector_note: str
+    corridor_id: str = ""
+    chainage: str = ""
+    inspector_name: str = ""
+    surface_condition: str = ""
+    triage_priority: str = ""
     prediction_count: int = 0
     confirmed_count: int = 0
     rejected_count: int = 0
@@ -95,6 +109,8 @@ class InspectionDetailOut(BaseModel):
     quality: dict = Field(default_factory=dict)
     inference_meta: dict = Field(default_factory=dict)
     latest_vlm: dict | None = None
+    exif: dict = Field(default_factory=dict)
+    duplicate_of_id: int | None = None
 
 
 class VideoMetricsOut(BaseModel):
@@ -133,8 +149,21 @@ class ReviewUpdateIn(BaseModel):
     )
 
 
+class BulkReviewUpdateIn(BaseModel):
+    status: str = Field(..., description="One of: pending, confirmed, rejected, uncertain")
+    reviewer_note: str = Field(default="", max_length=1000)
+    min_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    max_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    only_pending: bool = True
+
+
 class InspectionNoteUpdateIn(BaseModel):
-    inspector_note: str = Field(default="", max_length=1000)
+    inspector_note: str | None = Field(default=None, max_length=1000)
+    corridor_id: str | None = Field(default=None, max_length=120)
+    chainage: str | None = Field(default=None, max_length=120)
+    inspector_name: str | None = Field(default=None, max_length=120)
+    surface_condition: str | None = Field(default=None, max_length=60)
+    triage_priority: str | None = Field(default=None, max_length=60)
 
 
 class RagAskIn(BaseModel):
@@ -142,6 +171,7 @@ class RagAskIn(BaseModel):
     inspection_id: int | None = None
     top_k: int = Field(default=5, ge=1, le=10)
     mode: str = Field(default="qa", pattern="^(qa|playbook)$")
+    source_ids: list[str] | None = None
 
 
 class RagAskOut(BaseModel):
@@ -167,6 +197,8 @@ class RecentInspectionRowOut(BaseModel):
     id: int
     media_type: str
     media_ref: str
+    corridor_id: str = ""
+    triage_priority: str = ""
     created_at: str
     inspector_note: str
     prediction_count: int

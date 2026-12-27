@@ -40,6 +40,10 @@ _HEADING_RE = re.compile(
     r"(?:[A-Z]\.\d+(?:\.\d+)*|\d+\.\d+(?:\.\d+)*)\s+[A-Za-z][A-Za-z0-9 ,/\-()]{2,}|"
     r"Table\s+[A-Z0-9\-]+\.\s+.+|"
     r"Glossary|References|Appendix\s+[A-Z].*|"
+    r"(?:Preliminary\s+Responsibilities|Site\s+Conditions|Surface\s+Preparation|"
+    r"Weather\s+Limitations|Material\s+Checks|Equipment\s+(?:Inspection|Requirements)|"
+    r"Construction(?:\s+Checks)?|Post[\-\s]Treatment|Traffic\s+Control|"
+    r"Joint\s+Preparation|Concrete\s+Placement|Curing\s+and\s+Opening)|"
     r"[A-Z][A-Z0-9 ,/\-]{4,60})$"
 )
 _SECTION_NUM_ONLY_RE = re.compile(r"^(?:\d+\.\d+(?:\.\d+)*|[A-Z]\.\d+(?:\.\d+)*)$")
@@ -96,6 +100,11 @@ def _normalize_page_text(raw_text: str) -> str:
         merged.append(cleaned_lines[i])
         i += 1
     text = "\n".join(merged)
+    # Repair legacy PDF Symbol-font math/arrow glyphs (<=, >=, ->, deg C)
+    text = re.sub(r"(?m)(?:^|(?<=\s))#\s+(?=\d)", "<= ", text)
+    text = re.sub(r"(?m)(?:^|(?<=\s))\$\s+(?=\d)", ">= ", text)
+    text = re.sub(r"(?<=\w)\s+Y\s+(?=[A-Za-z0-9(])", " -> ", text)
+    text = re.sub(r"(-?\d+)\s*o\s*C\b", r"\1 deg C", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
@@ -126,7 +135,7 @@ def _detect_possible_table(page_text: str) -> bool:
 
 
 def _extract_markdown_tables(page: fitz.Page, page_text: str) -> list[str]:
-    """Extract columnar table rows rapidly using PyMuPDF word coordinates (<15ms/page)."""
+    """Extract column-aligned Markdown tables using global X-bin clustering (<15ms/page)."""
     has_table_caption = bool(
         re.search(r"(?im)^\s*table\s+[a-z0-9\-]+(?:\.|:|\s+\S)", page_text)
     )
@@ -138,6 +147,12 @@ def _extract_markdown_tables(page: fitz.Page, page_text: str) -> list[str]:
     if not words:
         return []
 
+    def _clean_cell_text(s: str) -> str:
+        s = re.sub(r"(?:^|(?<=\s))#\s+(?=\d)", "<= ", s)
+        s = re.sub(r"(?:^|(?<=\s))\$\s+(?=\d)", ">= ", s)
+        s = re.sub(r"(-?\d+)\s*o\s*C\b", r"\1 deg C", s)
+        return s.replace("|", "/").strip()
+
     rows: list[list] = []
     for item in sorted(words, key=lambda w: (round((w[1] + w[3]) * 0.5, 1), w[0])):
         x0, y0, x1, y1, word = float(item[0]), float(item[1]), float(item[2]), float(item[3]), str(item[4])
@@ -146,29 +161,57 @@ def _extract_markdown_tables(page: fitz.Page, page_text: str) -> list[str]:
             rows.append([yc, []])
         rows[-1][1].append((x0, x1, word))
 
-    table_rows: list[list[str]] = []
+    segmented_rows: list[list[tuple[float, str]]] = []
+    all_x0s: list[float] = []
     for _, items in rows:
         items.sort(key=lambda w: w[0])
-        cols: list[str] = []
-        cur: list[str] = [items[0][2]]
+        segs: list[tuple[float, str]] = []
+        seg_x0 = items[0][0]
+        cur_words = [items[0][2]]
         prev_x1 = items[0][1]
         for x0, x1, w in items[1:]:
-            if x0 - prev_x1 > 14.0:
-                cols.append(" ".join(cur).replace("|", "/").strip())
-                cur = [w]
+            if x0 - prev_x1 > 12.0:
+                segs.append((seg_x0, _clean_cell_text(" ".join(cur_words))))
+                all_x0s.append(seg_x0)
+                seg_x0 = x0
+                cur_words = [w]
             else:
-                cur.append(w)
+                cur_words.append(w)
             prev_x1 = max(prev_x1, x1)
-        cols.append(" ".join(cur).replace("|", "/").strip())
-        if len(cols) >= 2 and any(c for c in cols):
-            table_rows.append(cols)
+        segs.append((seg_x0, _clean_cell_text(" ".join(cur_words))))
+        if len(segs) >= 2:
+            all_x0s.append(segs[0][0])
+            segmented_rows.append(segs)
 
-    if len(table_rows) < 2:
+    if len(segmented_rows) < 2 or not all_x0s:
         return []
-    width = max(len(r) for r in table_rows)
+
+    # Cluster x0 column starts globally across rows so blank cells do not shift right columns left.
+    all_x0s.sort()
+    col_clusters: list[list[float]] = []
+    for x in all_x0s:
+        if not col_clusters or abs(x - (sum(col_clusters[-1]) / len(col_clusters[-1]))) > 26.0:
+            col_clusters.append([x])
+        else:
+            col_clusters[-1].append(x)
+    col_centers = [sum(c) / len(c) for c in col_clusters]
+    width = len(col_centers)
     if width < 2 or width > 14:
         return []
-    norm_rows = [r + [""] * (width - len(r)) for r in table_rows]
+
+    norm_rows: list[list[str]] = []
+    for segs in segmented_rows:
+        row_cells = [""] * width
+        for sx0, stext in segs:
+            if not stext:
+                continue
+            best_col = min(range(width), key=lambda idx: abs(sx0 - col_centers[idx]))
+            row_cells[best_col] = f"{row_cells[best_col]} {stext}".strip() if row_cells[best_col] else stext
+        if any(row_cells):
+            norm_rows.append(row_cells)
+
+    if len(norm_rows) < 2:
+        return []
     header = "| " + " | ".join(norm_rows[0]) + " |"
     sep = "| " + " | ".join("---" for _ in range(width)) + " |"
     body = ["| " + " | ".join(r) + " |" for r in norm_rows[1:]]
@@ -216,16 +259,16 @@ def extract_and_chunk_pdf(
                 continue
 
             # Skip orphan figure-caption / blank-spacer stubs inside large manuals
-            if total_pages > 5 and len(page_text.split()) < 18:
+            if total_pages > 8 and len(page_text.split()) < 14:
                 continue
 
             md_tables = _extract_markdown_tables(page, page_text)
             table_flag = bool(md_tables) or _detect_possible_table(page_text)
             if md_tables:
-                # Append Markdown-aligned table rows so column relationships remain intact
-                table_section = "\n\n[EXTRACTED TABLE STRUCTURE]\n" + "\n\n".join(md_tables)
+                # Replace verbose unaligned raw table lines if page is overwhelmingly tabular, else append
+                table_section = "[EXTRACTED TABLE STRUCTURE]\n" + "\n\n".join(md_tables)
                 if table_section not in page_text:
-                    page_text = page_text + table_section
+                    page_text = page_text + "\n\n" + table_section
 
             paragraphs = [p.strip() for p in page_text.split("\n\n") if p.strip()]
             current_paras: list[str] = []

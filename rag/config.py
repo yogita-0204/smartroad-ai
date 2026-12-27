@@ -12,7 +12,7 @@ DEFAULT_RAG_DOCS_DIR: Path = REPO_ROOT / "data" / "rag_docs"
 DEFAULT_RAG_INDEX_DIR: Path = REPO_ROOT / "data" / "rag_index"
 
 EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
-EXTRACTION_VERSION: str = "pymupdf-table-v2"
+EXTRACTION_VERSION: str = "pymupdf-table-v3"
 
 # Tunable starting baseline (~400-600 tokens / ~50-100 overlap using word approximation)
 DEFAULT_CHUNK_WORDS: int = 360
@@ -82,6 +82,39 @@ PUBLIC_FHWA_DOCUMENTS: tuple[dict[str, str], ...] = (
         "source_url": "https://www.pavementpreservation.org/wp-content/uploads/FHWA_Checklists/3%20-%20Thin%20Hot-Mix%20Asphalt%20Checklist.pdf",
         "license_status": "Public domain (FHWA Pavement Preservation Program / NCPP)",
         "local_filename": "fhwa_thin_hma_overlay_checklist.pdf",
+    },
+    {
+        "source_id": "fhwa_full_depth_concrete_checklist",
+        "title": "FHWA Pavement Preservation Checklist Series 10: Full-Depth Repair of Portland Cement Concrete Pavements",
+        "identifier": "FHWA / NCPP-10",
+        "edition": "FHWA / FP2 Preservation Checklist Series",
+        "publication_date": "2002-01",
+        "amendments": "None recorded",
+        "source_url": "https://www.pavementpreservation.org/wp-content/uploads/FHWA_Checklists/10%20-%20Full-Depth%20Concrete%20Repair%20Checklist.pdf",
+        "license_status": "Public domain (FHWA Pavement Preservation Program / NCPP)",
+        "local_filename": "fhwa_full_depth_concrete_checklist.pdf",
+    },
+    {
+        "source_id": "fhwa_slurry_seal_checklist",
+        "title": "FHWA Pavement Preservation Checklist Series 13: Slurry Seal Application Checklist",
+        "identifier": "FHWA / NCPP-13",
+        "edition": "FHWA / FP2 Preservation Checklist Series",
+        "publication_date": "2002-01",
+        "amendments": "None recorded",
+        "source_url": "https://www.pavementpreservation.org/wp-content/uploads/FHWA_Checklists/13%20-%20Slurry%20Seal%20Checklist.pdf",
+        "license_status": "Public domain (FHWA Pavement Preservation Program / NCPP)",
+        "local_filename": "fhwa_slurry_seal_checklist.pdf",
+    },
+    {
+        "source_id": "fhwa_microsurfacing_checklist",
+        "title": "FHWA Pavement Preservation Checklist Series 5: Microsurfacing Application Checklist",
+        "identifier": "FHWA / NCPP-5",
+        "edition": "FHWA / FP2 Preservation Checklist Series",
+        "publication_date": "2002-01",
+        "amendments": "None recorded",
+        "source_url": "https://www.pavementpreservation.org/wp-content/uploads/FHWA_Checklists/5%20-%20Microsurfacing%20Checklist.pdf",
+        "license_status": "Public domain (FHWA Pavement Preservation Program / NCPP)",
+        "local_filename": "fhwa_microsurfacing_checklist.pdf",
     },
 )
 

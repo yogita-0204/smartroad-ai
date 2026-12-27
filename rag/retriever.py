@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -27,8 +28,8 @@ from rag.ingest import DocumentChunk, ingest_registered_corpus, save_chunks_json
 _RDD_CODE_EXPANSIONS: dict[str, str] = {
     "D00": "longitudinal crack sealing filling asphalt",
     "D10": "transverse crack sealing filling reservoir",
-    "D20": "alligator fatigue cracking structural failure pothole thin overlay chip seal",
-    "D40": "pothole patching repair spray-injection semi-permanent throw-and-roll",
+    "D20": "alligator fatigue cracking structural failure full-depth thin overlay chip seal microsurfacing",
+    "D40": "pothole patching repair spray-injection semi-permanent throw-and-roll cold-mix",
 }
 
 
@@ -40,14 +41,19 @@ class TextEmbedder(Protocol):
 
 
 class SentenceTransformerEmbedder:
-    """Lazy-loaded local CPU sentence-transformers wrapper."""
+    """Lazy-loaded, thread-safe local CPU sentence-transformers wrapper."""
 
     def __init__(self, model_name: str = EMBEDDING_MODEL_NAME) -> None:
         self.model_name = model_name
         self._model = None
+        self._load_lock = threading.Lock()
 
     def _ensure_loaded(self) -> None:
-        if self._model is None:
+        if self._model is not None:
+            return
+        with self._load_lock:
+            if self._model is not None:
+                return
             from sentence_transformers import SentenceTransformer
 
             try:
@@ -185,12 +191,32 @@ class FaissRetriever:
         self.index = faiss.read_index(str(self.paths.faiss_index_file))
         raw_chunks = json.loads(self.paths.chunks_file.read_text(encoding="utf-8"))
         self.chunks = [DocumentChunk(**c) for c in raw_chunks]
+        if int(self.index.ntotal) != len(self.chunks):
+            raise RuntimeError(
+                f"FAISS index vector count ({self.index.ntotal}) does not match chunks count ({len(self.chunks)}). Rebuild the RAG index."
+            )
         self.embedder: TextEmbedder = embedder or SentenceTransformerEmbedder()
         self._build_bm25_stats()
 
+    @staticmethod
+    def _stem_token(tok: str) -> str:
+        if len(tok) > 5 and tok.endswith("ing"):
+            return tok[:-3]
+        if len(tok) > 4 and tok.endswith("ed"):
+            return tok[:-2]
+        if len(tok) > 4 and tok.endswith("es") and not tok.endswith("ies"):
+            return tok[:-2]
+        if len(tok) > 3 and tok.endswith("s") and not tok.endswith("ss"):
+            return tok[:-1]
+        return tok
+
     @classmethod
     def _tokenize(cls, text: str) -> list[str]:
-        return [t for t in cls._TOKEN_RE.findall(text.lower()) if t not in cls._STOPWORDS]
+        return [
+            cls._stem_token(t)
+            for t in cls._TOKEN_RE.findall(text.lower())
+            if t not in cls._STOPWORDS
+        ]
 
     def _build_bm25_stats(self) -> None:
         self._doc_tfs: list[Counter[str]] = []
@@ -233,13 +259,19 @@ class FaissRetriever:
         query: str,
         top_k: int = DEFAULT_TOP_K,
         use_hybrid: bool = True,
+        source_ids: list[str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return top-k chunks via Union Dense+BM25 RRF while keeping cosine similarity scores."""
         clean_q = expand_road_query(query)
         if not clean_q:
             return []
+        allowed_sources = set(source_ids) if source_ids else None
         k = min(max(1, top_k), len(self.chunks))
-        pool_k = min(len(self.chunks), max(k * 6, 30)) if use_hybrid else k
+        pool_k = (
+            min(len(self.chunks), max(k * 10, 50))
+            if (use_hybrid or allowed_sources)
+            else k
+        )
         q_vec = _l2_normalize(self.embedder.encode([clean_q]))
         scores, indices = self.index.search(q_vec, pool_k)
 
@@ -248,8 +280,10 @@ class FaissRetriever:
         for rank, (idx, score) in enumerate(zip(indices[0], scores[0]), start=1):
             if 0 <= idx < len(self.chunks):
                 idx_int = int(idx)
+                if allowed_sources and self.chunks[idx_int].source_id not in allowed_sources:
+                    continue
                 dense_scores[idx_int] = float(score)
-                dense_ranks[idx_int] = rank
+                dense_ranks[idx_int] = len(dense_ranks) + 1
 
         if not use_hybrid:
             ordered = sorted(dense_ranks.keys(), key=lambda i: dense_ranks[i])[:k]
@@ -262,7 +296,7 @@ class FaissRetriever:
                 for idx, val in sorted(
                     enumerate(bm25_raw), key=lambda kv: kv[1], reverse=True
                 )
-                if val > 0.0
+                if val > 0.0 and (not allowed_sources or self.chunks[idx].source_id in allowed_sources)
             ][:pool_k]
             bm25_ranks = {idx: r for r, idx in enumerate(bm25_ranked, start=1)}
 
@@ -275,7 +309,12 @@ class FaissRetriever:
                         vec = np.asarray(self.index.reconstruct(idx), dtype=np.float32)
                         dense_scores[idx] = float(np.dot(q_vec[0], vec))
                     except Exception:
-                        dense_scores[idx] = 0.0
+                        # Re-embed text directly if custom FAISS index does not support reconstruct()
+                        try:
+                            c_vec = _l2_normalize(self.embedder.encode([self.chunks[idx].text]))
+                            dense_scores[idx] = float(np.dot(q_vec[0], c_vec[0]))
+                        except Exception:
+                            dense_scores[idx] = 0.0
                     dense_ranks[idx] = extra_rank
                     extra_rank += 1
 

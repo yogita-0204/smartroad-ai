@@ -394,3 +394,111 @@ def test_hitl_correction_vlm_playbook_active_learning_and_pdf_serve(tmp_path: Pa
     assert rep_resp.status_code == 200
     assert rep_resp.content.startswith(b"%PDF")
 
+
+def test_field_metadata_bulk_review_csv_safety_json_export_and_delete(tmp_path: Path) -> None:
+    rag_paths = RagPaths(docs_dir=tmp_path / "docs", index_dir=tmp_path / "index")
+    rag_paths.docs_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = rag_paths.docs_dir / "manual.pdf"
+    _create_sample_pdf(pdf_path)
+    register_document(
+        pdf_path=pdf_path,
+        source_id="test_manual",
+        title="Test Pavement Maintenance Manual",
+        identifier="TEST-001",
+        edition="2026",
+        publication_date="2026-01",
+        source_url="https://example.org/manual.pdf",
+        license_status="Test fixture",
+        paths=rag_paths,
+    )
+    embedder = KeywordMockEmbedder()
+    build_or_load_index(paths=rag_paths, embedder=embedder)
+
+    detector = RoadDamageDetector(
+        conf_threshold=0.20,
+        predict_fn=lambda _: [
+            (3, 0.85, (10.0, 10.0, 60.0, 60.0)),
+            (0, 0.22, (70.0, 20.0, 95.0, 80.0)),
+        ],
+        model_name="mock-yolo11n",
+        model_version="test-v2",
+    )
+    services = AppServices(
+        store=InspectionStore(tmp_path / "sec.db"),
+        storage_root=tmp_path / "storage",
+        rag_paths=rag_paths,
+        detector=detector,
+        retriever=FaissRetriever(paths=rag_paths, embedder=embedder),
+    )
+    client = TestClient(create_app(services))
+
+    img_bytes = cv2.imencode(".jpg", np.zeros((100, 100, 3), dtype=np.uint8))[1].tobytes()
+    first = client.post(
+        "/detect/image",
+        files={"file": ("NH48_KM12.jpg", img_bytes, "image/jpeg")},
+        data={
+            "conf_threshold": "0.20",
+            "inspector_note": "=cmd|' /C calc'!A0",
+            "corridor_id": "NH-48",
+            "chainage": "KM 12+400",
+            "surface_condition": "dry",
+            "triage_priority": "Scheduled Patching",
+        },
+    )
+    assert first.status_code == 200
+    body = first.json()
+    insp_id = body["inspection"]["id"]
+    assert body["inspection"]["media_ref"] == "NH48_KM12.jpg"
+    assert body["inspection"]["corridor_id"] == "NH-48"
+    assert body["duplicate_of_id"] is None
+
+    # Duplicate upload detects existing SHA-256
+    dup = client.post("/detect/image", files={"file": ("dup.jpg", img_bytes, "image/jpeg")})
+    assert dup.status_code == 200
+    assert dup.json()["duplicate_of_id"] == insp_id
+
+    # Reject non-finite NaN coordinates on manual observation (raw JSON bypasses client encoder)
+    nan_res = client.post(
+        f"/inspections/{insp_id}/manual-observations",
+        content=b'{"class_name": "D40", "bbox_xyxy": [10, 10, NaN, 50]}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert nan_res.status_code == 422
+
+    # Search by "#1" ID format works properly
+    found = client.get(f"/inspections?search=%23{insp_id}")
+    assert found.status_code == 200
+    assert any(r["id"] == insp_id for r in found.json())
+
+    # Bulk reject predictions <= 0.25 and confirm >= 0.60
+    r1 = client.patch(
+        f"/inspections/{insp_id}/detections/bulk",
+        json={"status": "rejected", "max_confidence": 0.25},
+    )
+    assert r1.status_code == 200 and r1.json()["updated_count"] == 1
+    r2 = client.patch(
+        f"/inspections/{insp_id}/detections/bulk",
+        json={"status": "confirmed", "min_confidence": 0.60},
+    )
+    assert r2.status_code == 200 and r2.json()["updated_count"] == 1
+
+    # Rejected D00 must NOT appear in active classes_detected
+    detail_after = client.get(f"/inspections/{insp_id}").json()
+    assert detail_after["inspection"]["classes_detected"] == ["D40"]
+
+    # CSV neutralizes Excel formula injection
+    csv_text = client.get(f"/reports/{insp_id}?format=csv").text
+    assert "'=cmd|" in csv_text
+
+    # JSON worklist export works cleanly
+    json_rep = client.get(f"/reports/{insp_id}?format=json")
+    assert json_rep.status_code == 200
+    assert json_rep.json()["schema_version"] == "smartroad-worklist-v1"
+    assert len(json_rep.json()["confirmed_worklist_items"]) == 1
+
+    # Delete inspection cascades SQLite + media cleanup
+    del_resp = client.delete(f"/inspections/{insp_id}")
+    assert del_resp.status_code == 200
+    assert client.get(f"/inspections/{insp_id}").status_code == 404
+
+

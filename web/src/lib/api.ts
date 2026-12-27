@@ -20,6 +20,16 @@ export interface InspectionFilterParams {
   dateFrom?: string;
   dateTo?: string;
   limit?: number;
+  offset?: number;
+}
+
+export interface FieldMetadataPayload {
+  inspector_note?: string;
+  corridor_id?: string;
+  chainage?: string;
+  inspector_name?: string;
+  surface_condition?: string;
+  triage_priority?: string;
 }
 
 export function buildInspectionFilterQuery(
@@ -27,6 +37,9 @@ export function buildInspectionFilterQuery(
 ): string {
   const params = new URLSearchParams();
   params.set("limit", String(filters.limit ?? 100));
+  if (filters.offset && filters.offset > 0) {
+    params.set("offset", String(filters.offset));
+  }
   if (filters.mediaType) params.set("media_type", filters.mediaType);
   if (filters.search?.trim()) params.set("search", filters.search.trim());
   if (filters.damageClass) params.set("damage_class", filters.damageClass);
@@ -115,7 +128,8 @@ export function detectImage(
   inspectorNote: string,
   confThreshold = 0.25,
   tiling = false,
-  crossClassNms = false
+  crossClassNms = false,
+  fieldMeta?: Omit<FieldMetadataPayload, "inspector_note">
 ): Promise<InspectionDetail> {
   const form = new FormData();
   form.append("file", file);
@@ -123,6 +137,11 @@ export function detectImage(
   form.append("conf_threshold", String(confThreshold));
   form.append("tiling", String(tiling));
   form.append("cross_class_nms", String(crossClassNms));
+  if (fieldMeta?.corridor_id) form.append("corridor_id", fieldMeta.corridor_id);
+  if (fieldMeta?.chainage) form.append("chainage", fieldMeta.chainage);
+  if (fieldMeta?.inspector_name) form.append("inspector_name", fieldMeta.inspector_name);
+  if (fieldMeta?.surface_condition) form.append("surface_condition", fieldMeta.surface_condition);
+  if (fieldMeta?.triage_priority) form.append("triage_priority", fieldMeta.triage_priority);
   return fetchJson<InspectionDetail>("/detect/image", {
     method: "POST",
     body: form,
@@ -133,13 +152,19 @@ export function detectVideo(
   file: File,
   sampleIntervalSec: number,
   inspectorNote: string,
-  confThreshold = 0.25
+  confThreshold = 0.25,
+  fieldMeta?: Omit<FieldMetadataPayload, "inspector_note">
 ): Promise<VideoInspectionResult> {
   const form = new FormData();
   form.append("file", file);
   form.append("sample_interval_sec", String(sampleIntervalSec));
   form.append("inspector_note", inspectorNote);
   form.append("conf_threshold", String(confThreshold));
+  if (fieldMeta?.corridor_id) form.append("corridor_id", fieldMeta.corridor_id);
+  if (fieldMeta?.chainage) form.append("chainage", fieldMeta.chainage);
+  if (fieldMeta?.inspector_name) form.append("inspector_name", fieldMeta.inspector_name);
+  if (fieldMeta?.surface_condition) form.append("surface_condition", fieldMeta.surface_condition);
+  if (fieldMeta?.triage_priority) form.append("triage_priority", fieldMeta.triage_priority);
   return fetchJson<VideoInspectionResult>("/detect/video", {
     method: "POST",
     body: form,
@@ -221,15 +246,68 @@ export function generateInspectionPlaybook(
 
 export function updateInspectionNote(
   inspectionId: number,
-  inspectorNote: string
-): Promise<{ updated: boolean; inspector_note: string }> {
-  return fetchJson<{ updated: boolean; inspector_note: string }>(
+  inspectorNote: string,
+  extraMeta?: Omit<FieldMetadataPayload, "inspector_note">
+): Promise<{ updated: boolean; inspector_note: string | null }> {
+  return fetchJson<{ updated: boolean; inspector_note: string | null }>(
     `/inspections/${inspectionId}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ inspector_note: inspectorNote }),
+      body: JSON.stringify({ inspector_note: inspectorNote, ...extraMeta }),
     }
+  );
+}
+
+export function bulkUpdateDetectionReviews(
+  inspectionId: number,
+  status: ReviewStatus,
+  options?: {
+    minConfidence?: number;
+    maxConfidence?: number;
+    reviewerNote?: string;
+    onlyPending?: boolean;
+  }
+): Promise<{ updated_count: number; status: string }> {
+  return fetchJson<{ updated_count: number; status: string }>(
+    `/inspections/${inspectionId}/detections/bulk`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status,
+        reviewer_note: options?.reviewerNote ?? "",
+        min_confidence: options?.minConfidence ?? null,
+        max_confidence: options?.maxConfidence ?? null,
+        only_pending: options?.onlyPending ?? true,
+      }),
+    }
+  );
+}
+
+export function deleteInspection(
+  inspectionId: number
+): Promise<{ deleted: boolean; inspection_id: number }> {
+  return fetchJson<{ deleted: boolean; inspection_id: number }>(
+    `/inspections/${inspectionId}`,
+    { method: "DELETE" }
+  );
+}
+
+export function uploadCustomSopPdf(
+  file: File,
+  title: string,
+  identifier: string,
+  edition = "Organization-Approved Local SOP"
+): Promise<{ document: Record<string, unknown>; index: Record<string, unknown> }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("title", title);
+  form.append("identifier", identifier);
+  form.append("edition", edition);
+  return fetchJson<{ document: Record<string, unknown>; index: Record<string, unknown> }>(
+    "/rag/documents",
+    { method: "POST", body: form }
   );
 }
 
@@ -237,7 +315,8 @@ export function askRag(
   question: string,
   inspectionId: number | null,
   topK = 5,
-  mode: "qa" | "playbook" = "qa"
+  mode: "qa" | "playbook" = "qa",
+  sourceIds?: string[] | null
 ): Promise<RagAskResponse> {
   return fetchJson<RagAskResponse>("/rag/ask", {
     method: "POST",
@@ -247,6 +326,7 @@ export function askRag(
       inspection_id: inspectionId,
       top_k: topK,
       mode,
+      source_ids: sourceIds && sourceIds.length > 0 ? sourceIds : null,
     }),
   });
 }
@@ -275,7 +355,7 @@ export function getEvidenceMediaUrl(
 
 export function getReportDownloadUrl(
   inspectionId: number,
-  format: "pdf" | "csv"
+  format: "pdf" | "csv" | "json"
 ): string {
   return `${API_BASE}/reports/${inspectionId}?format=${format}`;
 }

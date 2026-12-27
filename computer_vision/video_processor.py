@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import subprocess
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -107,14 +108,90 @@ def _resolve_frame_timestamp(
     cap: cv2.VideoCapture,
     frame_idx: int,
     source_fps: float | None,
+    last_ts: float | None = None,
 ) -> float | None:
-    """Compute timestamp in seconds from OpenCV POS_MSEC or frame_idx/FPS."""
+    """Compute monotonic timestamp in seconds from OpenCV POS_MSEC or frame_idx/FPS."""
     pos_msec = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
+    ts: float | None = None
     if pos_msec > 0.0 or frame_idx == 0:
-        return round(pos_msec / 1000.0, 3)
-    if source_fps is not None and source_fps > 0.0:
-        return round(frame_idx / source_fps, 3)
-    return None
+        ts = round(pos_msec / 1000.0, 3)
+    if (ts is None or (last_ts is not None and ts < last_ts)) and source_fps is not None and source_fps > 0.0:
+        ts = round(frame_idx / source_fps, 3)
+    if ts is not None and last_ts is not None and ts < last_ts:
+        ts = round(last_ts + (1.0 / source_fps if source_fps and source_fps > 0 else 0.033), 3)
+    return ts
+
+
+def is_browser_native_video(video_path: Path) -> bool:
+    """Check whether container + fourcc codec is natively decodable by Chrome/Edge."""
+    ext = video_path.suffix.lower()
+    if ext == ".webm":
+        return True
+    if ext != ".mp4":
+        return False
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return False
+    try:
+        fourcc_int = int(cap.get(cv2.CAP_PROP_FOURCC) or 0)
+        fourcc = "".join(chr((fourcc_int >> (8 * i)) & 0xFF) for i in range(4)).lower()
+        return fourcc in ("avc1", "h264", "x264")
+    finally:
+        cap.release()
+
+
+def ensure_browser_playable_mp4(
+    source_video: Path,
+    preview_mp4_path: Path,
+    timeout_sec: int = 120,
+) -> bool:
+    """Transcode non-H.264/non-WebM field clips (e.g., AVI/MKV/mp4v/HEVC) to H.264 MP4 for browser playback."""
+    if is_browser_native_video(source_video):
+        return False
+    try:
+        import imageio_ffmpeg
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return False
+
+    preview_mp4_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = preview_mp4_path.with_suffix(".tmp.mp4")
+    cmd = [
+        ffmpeg_exe,
+        "-y",
+        "-i",
+        str(source_video),
+        "-vf",
+        "scale='min(1280,iw)':-2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "24",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-an",
+        str(tmp_out),
+    ]
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout_sec,
+            check=False,
+        )
+        if res.returncode == 0 and tmp_out.exists() and tmp_out.stat().st_size > 0:
+            tmp_out.replace(preview_mp4_path)
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    finally:
+        tmp_out.unlink(missing_ok=True)
+    return False
 
 
 def _normalized_center_distance(
@@ -319,7 +396,6 @@ def process_video_incremental(
     if evidence_dir is not None:
         evidence_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_detections_by_frame: list[tuple[int, float, np.ndarray | None, list[Detection]]] = []
     detections: list[Detection] = []
     sampled_frame_paths: dict[int, Path] = {}
     total_frames_read = 0
@@ -343,7 +419,7 @@ def process_video_incremental(
                 break
 
             total_frames_read += 1
-            ts = _resolve_frame_timestamp(cap, frame_idx, source_fps)
+            ts = _resolve_frame_timestamp(cap, frame_idx, source_fps, last_observed_ts)
             if ts is None:
                 missing_ts_frames += 1
                 frame_idx += 1
@@ -383,13 +459,11 @@ def process_video_incremental(
                     conf_threshold=conf_threshold,
                 )
                 detections.extend(frame_dets)
-                if frame_dets:
-                    # Keep path info only; never retain raw frame arrays across the loop
-                    raw_detections_by_frame.append((frame_idx, ts, frame if evidence_dir else None, frame_dets))
-                    if evidence_dir is not None:
-                        # Write placeholder now; overwrite with track-tagged frame right after tracking if needed
-                        out_frame = evidence_dir / f"frame_{frame_idx:06d}_{ts:.3f}s.jpg"
-                        sampled_frame_paths[frame_idx] = out_frame
+                if frame_dets and evidence_dir is not None:
+                    # Flush JPEG immediately to disk — never retain uncompressed frame arrays in RAM.
+                    out_frame = evidence_dir / f"frame_{frame_idx:06d}_{ts:.3f}s.jpg"
+                    cv2.imwrite(str(out_frame), frame)
+                    sampled_frame_paths[frame_idx] = out_frame
 
                 next_sample_ts = ts + sample_interval_sec
                 peak_rss_bytes = max(peak_rss_bytes, proc.memory_info().rss)
@@ -409,18 +483,21 @@ def process_video_incremental(
     )
 
     if evidence_dir is not None and sampled_frame_paths:
-        # Render annotated evidence frames cleanly via one sequential re-pass or stored frame slices
+        # Overlay track-tagged bounding boxes one JPEG at a time so peak RAM remains O(1 frame).
         dets_by_frame: dict[int, list[Detection]] = {}
         for d in tracked_detections:
             if d.frame_index is not None:
                 dets_by_frame.setdefault(d.frame_index, []).append(d)
-        for f_idx, ts_val, frame_arr, _ in raw_detections_by_frame:
-            if frame_arr is not None and f_idx in sampled_frame_paths:
-                cv2.imwrite(
-                    str(sampled_frame_paths[f_idx]),
-                    draw_detections(frame_arr, dets_by_frame.get(f_idx, [])),
-                )
-        raw_detections_by_frame.clear()
+        for f_idx, out_path in sampled_frame_paths.items():
+            if not out_path.exists():
+                continue
+            disk_frame = cv2.imread(str(out_path))
+            if disk_frame is None:
+                continue
+            cv2.imwrite(
+                str(out_path),
+                draw_detections(disk_frame, dets_by_frame.get(f_idx, [])),
+            )
 
     elapsed = max(1e-6, time.perf_counter() - t0)
     peak_rss_bytes = max(peak_rss_bytes, proc.memory_info().rss)

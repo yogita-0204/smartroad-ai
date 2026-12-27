@@ -186,6 +186,19 @@ export function VideoWorkspaceClient() {
     );
     const refreshed = await getInspectionDetail(detail.inspection.id);
     setDetail(refreshed);
+    if (refreshed.heuristic_events) setEvents(refreshed.heuristic_events);
+  }
+
+  async function handleBulkReview(
+    status: ReviewStatus,
+    opts?: { minConfidence?: number; maxConfidence?: number }
+  ) {
+    if (!detail) return;
+    const { bulkUpdateDetectionReviews } = await import("@/lib/api");
+    await bulkUpdateDetectionReviews(detail.inspection.id, status, opts);
+    const refreshed = await getInspectionDetail(detail.inspection.id);
+    setDetail(refreshed);
+    if (refreshed.heuristic_events) setEvents(refreshed.heuristic_events);
   }
 
   async function handleRunVlm() {
@@ -640,6 +653,7 @@ export function VideoWorkspaceClient() {
               vlm={detail.latest_vlm}
               onSelectPrediction={handleSelectPrediction}
               onSaveReview={handleSaveReview}
+              onBulkReview={handleBulkReview}
             />
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, HelpCircle, Save, X } from "lucide-react";
 import {
   DAMAGE_CLASS_DESCRIPTIONS,
@@ -26,6 +26,10 @@ interface DetectionReviewPanelProps {
     note: string,
     correctedClassName?: string | null
   ) => Promise<void>;
+  onBulkReview?: (
+    status: ReviewStatus,
+    opts?: { minConfidence?: number; maxConfidence?: number }
+  ) => Promise<void>;
 }
 
 export function DetectionReviewPanel({
@@ -34,6 +38,7 @@ export function DetectionReviewPanel({
   vlm,
   onSelectPrediction,
   onSaveReview,
+  onBulkReview,
 }: DetectionReviewPanelProps) {
   const selected =
     predictions.find((p) => p.id === selectedId) ?? predictions[0] ?? null;
@@ -42,16 +47,27 @@ export function DetectionReviewPanel({
   const [draftNote, setDraftNote] = useState("");
   const [draftCorrectedClass, setDraftCorrectedClass] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const prevSelectedIdRef = useRef<number | null>(null);
+  const itemRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     if (!selected) return;
     setDraftStatus(normalizeReviewStatus(selected.review_status));
     setDraftNote(selected.reviewer_note ?? "");
     setDraftCorrectedClass(selected.corrected_class_name ?? "");
-    setSaveMessage(null);
-    setSaveError(null);
+    // Preserve save feedback banner when the same prediction refreshes after saving
+    if (prevSelectedIdRef.current !== selected.id) {
+      setSaveMessage(null);
+      setSaveError(null);
+      prevSelectedIdRef.current = selected.id;
+    }
+    const el = itemRefs.current[selected.id];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }, [selected]);
 
   const handleSave = useCallback(
@@ -83,10 +99,11 @@ export function DetectionReviewPanel({
     [selected, draftCorrectedClass, draftNote, onSaveReview]
   );
 
-  // Keyboard shortcuts when not focused in an input/textarea/select
+  // Keyboard shortcuts when not focused in form inputs AND no OS modifier (Ctrl/Cmd/Alt) held
   useEffect(() => {
     if (!selected || saving) return;
     function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const k = e.key.toLowerCase();
@@ -140,11 +157,53 @@ export function DetectionReviewPanel({
   const selectedTier =
     selected?.reliability_tier && RELIABILITY_TIER_META[selected.reliability_tier];
 
+  const pendingCount = predictions.filter(
+    (p) => normalizeReviewStatus(p.review_status) === "pending"
+  ).length;
+
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>AI Predictions ({predictions.length})</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>AI Predictions ({predictions.length})</CardTitle>
+            {onBulkReview && pendingCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={bulkSaving}
+                  onClick={async () => {
+                    setBulkSaving(true);
+                    try {
+                      await onBulkReview("confirmed", { minConfidence: 0.6 });
+                    } finally {
+                      setBulkSaving(false);
+                    }
+                  }}
+                >
+                  Confirm &gt;=60%
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={bulkSaving}
+                  onClick={async () => {
+                    setBulkSaving(true);
+                    try {
+                      await onBulkReview("rejected", { maxConfidence: 0.25 });
+                    } finally {
+                      setBulkSaving(false);
+                    }
+                  }}
+                >
+                  Reject &lt;=25%
+                </Button>
+              </div>
+            )}
+          </div>
           <p className="text-[11px] text-[#94a3b8]">
             Immutable machine detections. Shortcuts: <span className="font-mono">C</span> Confirm,{" "}
             <span className="font-mono">R</span> Reject, <span className="font-mono">U</span> Uncertain,{" "}
@@ -160,6 +219,9 @@ export function DetectionReviewPanel({
             return (
               <button
                 key={pred.id}
+                ref={(el) => {
+                  itemRefs.current[pred.id] = el;
+                }}
                 type="button"
                 onClick={() => onSelectPrediction(pred.id)}
                 className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${

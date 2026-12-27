@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { AlertTriangle } from "lucide-react";
 import {
   boxToRect,
@@ -32,7 +32,13 @@ export function SyncedVideoPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
 
-  const windowSec = Math.max(0.35, sampleIntervalSec * 0.65);
+  useEffect(() => {
+    setCurrentTime(0);
+    setVideoDims(null);
+  }, [src]);
+
+  // Tighten frame-overlay window so rapid 0.25s clips don't stack 3 frames at once
+  const windowSec = Math.min(0.75, Math.max(0.28, sampleIntervalSec * 0.48));
   const activePreds = predictions.filter(
     (p) =>
       p.timestamp_sec !== null &&

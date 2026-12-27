@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
+from PIL import ExifTags, Image, ImageOps
+
+MAX_IMAGE_PIXELS_CAP: int = 40_000_000  # 40 MP decompression-bomb safety cap for 8GB RAM
 
 BLUR_LAP_VAR_THRESHOLD: float = 60.0
 UNDEREXPOSED_LUMA_THRESHOLD: float = 50.0
@@ -46,7 +51,9 @@ def assess_image_quality(image_bgr: np.ndarray) -> ImageQualityReport:
         raise ValueError("Input image array is empty.")
 
     h, w = image_bgr.shape[:2]
-    road_roi = image_bgr[int(h * 0.40) :, :] if h >= 50 else image_bgr
+    # Apply lower-60% road crop only on landscape/dashcam views so sky doesn't skew exposure/blur;
+    # portrait or square close-up smartphone road shots keep the full surface.
+    road_roi = image_bgr[int(h * 0.40) :, :] if (h >= 50 and w > h * 1.15) else image_bgr
 
     # Normalize ROI width to 640px so Laplacian variance is comparable across resolutions.
     rh, rw = road_roi.shape[:2]
@@ -102,8 +109,8 @@ def assess_image_quality(image_bgr: np.ndarray) -> ImageQualityReport:
         status = "poor"
 
     return ImageQualityReport(
-        width=int(w),
-        height=int(h),
+        width=w,
+        height=h,
         blur_laplacian_var=round(blur_var, 2),
         mean_luma=round(mean_luma, 2),
         dark_pixel_ratio=round(dark_ratio, 4),
@@ -115,3 +122,95 @@ def assess_image_quality(image_bgr: np.ndarray) -> ImageQualityReport:
         status=status,
         warnings=warnings,
     )
+
+
+def _dms_to_decimal(dms: Any, ref: str | None) -> float | None:
+    try:
+        vals = [float(x) for x in dms]
+        if len(vals) != 3:
+            return None
+        dec = vals[0] + vals[1] / 60.0 + vals[2] / 3600.0
+        if str(ref or "").upper() in ("S", "W"):
+            dec = -dec
+        return round(dec, 6)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def inspect_and_normalize_image(
+    image_path: Path,
+    strip_exif_in_place: bool = False,
+    max_pixels: int = MAX_IMAGE_PIXELS_CAP,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Verify pixel dimensions, extract optional camera EXIF summary, and return EXIF-transposed BGR array.
+
+    Extracted GPS (if present) is strictly camera-device EXIF metadata, NOT certified defect coordinates.
+    """
+    exif_summary: dict[str, Any] = {"has_exif": False}
+    prev_max = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = max_pixels
+    try:
+        with Image.open(image_path) as im:
+            w, h = im.size
+            if w <= 0 or h <= 0 or (w * h) > max_pixels:
+                raise ValueError(
+                    f"Image pixel dimensions {w}x{h} ({w * h:,} px) exceed {max_pixels:,} px safety cap."
+                )
+            try:
+                raw_exif = im.getexif()
+            except Exception:
+                raw_exif = None
+
+            if raw_exif:
+                tag_map = {ExifTags.TAGS.get(k, str(k)): v for k, v in raw_exif.items()}
+                captured_at = tag_map.get("DateTimeOriginal") or tag_map.get("DateTime")
+                make = tag_map.get("Make")
+                model = tag_map.get("Model")
+                orientation = tag_map.get("Orientation")
+                gps_ifd = None
+                try:
+                    gps_ifd = raw_exif.get_ifd(0x8825)
+                except Exception:
+                    gps_ifd = None
+                gps_lat = gps_lon = None
+                if isinstance(gps_ifd, dict):
+                    gps_tags = {ExifTags.GPSTAGS.get(k, str(k)): v for k, v in gps_ifd.items()}
+                    gps_lat = _dms_to_decimal(gps_tags.get("GPSLatitude"), gps_tags.get("GPSLatitudeRef"))
+                    gps_lon = _dms_to_decimal(gps_tags.get("GPSLongitude"), gps_tags.get("GPSLongitudeRef"))
+
+                if any(v is not None for v in (captured_at, make, model, gps_lat, gps_lon, orientation)):
+                    exif_summary = {
+                        "has_exif": True,
+                        "captured_at_exif": str(captured_at).strip() if captured_at else None,
+                        "camera_make_model": " ".join(
+                            str(p).strip() for p in (make, model) if p
+                        ) or None,
+                        "exif_orientation": int(orientation) if orientation is not None else 1,
+                        "approx_camera_lat": gps_lat,
+                        "approx_camera_lon": gps_lon,
+                        "gps_scope_note": (
+                            "Camera device EXIF location only — NOT certified pothole/defect survey coordinates."
+                            if gps_lat is not None and gps_lon is not None
+                            else None
+                        ),
+                    }
+
+            normalized = ImageOps.exif_transpose(im).convert("RGB")
+            rgb_arr = np.asarray(normalized)
+            bgr_arr = cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
+
+            if strip_exif_in_place:
+                ext = image_path.suffix.lower()
+                if ext in (".jpg", ".jpeg"):
+                    normalized.save(image_path, format="JPEG", quality=92)
+                elif ext == ".png":
+                    normalized.save(image_path, format="PNG")
+                elif ext == ".webp":
+                    normalized.save(image_path, format="WEBP", quality=92)
+                elif ext == ".bmp":
+                    normalized.save(image_path, format="BMP")
+            return bgr_arr, exif_summary
+    except Image.DecompressionBombError as exc:
+        raise ValueError(f"Image exceeds safe pixel decompression limit ({max_pixels:,} px).") from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = prev_max

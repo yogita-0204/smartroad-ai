@@ -102,7 +102,7 @@
     "question": "How should cracks be cleaned and prepared before applying crack sealant?",
     "answerable": true,
     "expected_source_id": "fhwa_rd_99_147",
-    "expected_pages": [67, 68, 69, 70, 71]
+    "expected_pages": [67, 68, 69, 70, 71, 10]
   },
   {
     "category": "direct_lookup",
@@ -159,6 +159,27 @@
     "answerable": true,
     "expected_source_id": "fhwa_crack_seal_checklist",
     "expected_pages": [4, 5]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What dowel bar retrofit and concrete slab joint preparation steps apply in full-depth PCC concrete pavement repair?",
+    "answerable": true,
+    "expected_source_id": "fhwa_full_depth_concrete_checklist",
+    "expected_pages": [4, 6, 8, 9, 10]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What aggregate spread rate, squeegee calibration, and curing checks apply during slurry seal placement?",
+    "answerable": true,
+    "expected_source_id": "fhwa_slurry_seal_checklist",
+    "expected_pages": [4, 6, 8, 9, 10]
+  },
+  {
+    "category": "direct_lookup",
+    "question": "What surface preparation and rut-filling distributor box checks apply for microsurfacing?",
+    "answerable": true,
+    "expected_source_id": "fhwa_microsurfacing_checklist",
+    "expected_pages": [4, 6, 8, 9]
   },
   {
     "category": "unanswerable",

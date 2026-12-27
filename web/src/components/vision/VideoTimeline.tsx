@@ -45,7 +45,7 @@ export function VideoTimeline({
         <CardHeader>
           <CardTitle>Timestamped Detection Timeline</CardTitle>
           <CardDescription>
-            Raw AI frame detections by video timestamp (click an event below to seek player)
+            Raw AI frame detections by video timestamp (click a bar or event below to seek player)
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -56,7 +56,16 @@ export function VideoTimeline({
           ) : (
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                <BarChart
+                  data={chartData}
+                  margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                  onClick={(state) => {
+                    const idx = state?.activeTooltipIndex;
+                    if (typeof idx === "number" && chartData[idx]) {
+                      onSeekTimestamp(chartData[idx].ts);
+                    }
+                  }}
+                >
                   <CartesianGrid stroke="#22324a" strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="timeLabel" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
@@ -70,7 +79,13 @@ export function VideoTimeline({
                       fontSize: "12px",
                     }}
                   />
-                  <Bar dataKey="count" name="Frame detections" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+                  <Bar
+                    dataKey="count"
+                    name="Frame detections"
+                    fill="#38bdf8"
+                    radius={[3, 3, 0, 0]}
+                    className="cursor-pointer"
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>

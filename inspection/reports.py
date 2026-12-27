@@ -1,4 +1,4 @@
-"""Generate visual, audit-grade PDF and CSV reports from persisted SQLite records."""
+"""Generate visual, audit-grade PDF, CSV, and JSON worklist reports from SQLite."""
 
 from __future__ import annotations
 
@@ -19,12 +19,47 @@ from inspection.models import (
     utc_now_iso,
 )
 
+_CSV_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+_WINDOWS_UI_FONT = Path("C:/Windows/Fonts/segoeui.ttf")
+_WINDOWS_UI_BOLD = Path("C:/Windows/Fonts/segoeuib.ttf")
+
+
+def _safe_csv_cell(value: object) -> str:
+    """Neutralize CWE-1236 spreadsheet formula injection while keeping scalar readability."""
+    s = "" if value is None else str(value)
+    if s and s[0] in _CSV_FORMULA_PREFIXES:
+        return "'" + s
+    return s
+
 
 def _strip_markdown_for_pdf(text: str) -> str:
-    """Convert raw Markdown markers (**bold**, bullets) into clean printable report text."""
+    """Convert raw Markdown markers (**bold**, headings, bullets) into clean printable text."""
     cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    cleaned = re.sub(r"\*([^*\n]+)\*", r"\1", cleaned)
+    cleaned = re.sub(r"(?m)^#{1,6}\s+", "", cleaned)
     cleaned = re.sub(r"(?m)^\s*[\*\-]\s+", "- ", cleaned)
     return cleaned
+
+
+def _transliterate_ascii_safe(text: str) -> str:
+    """Replace common engineering symbols cleanly if Unicode TTF font is unavailable."""
+    replacements = {
+        "°": " deg ",
+        "–": "-",
+        "—": "-",
+        "•": "*",
+        "≥": ">=",
+        "≤": "<=",
+        "→": "->",
+        "±": "+/-",
+        "×": "x",
+        "’": "'",
+        "“": '"',
+        "”": '"',
+    }
+    for src, dst in replacements.items():
+        text = text.replace(src, dst)
+    return text.encode("latin-1", "replace").decode("latin-1")
 
 
 def _resolve_evidence_file(raw_path: str | None, storage_root: Path | None) -> Path | None:
@@ -34,13 +69,18 @@ def _resolve_evidence_file(raw_path: str | None, storage_root: Path | None) -> P
     if cand.is_file():
         return cand
     if storage_root is not None:
-        name = cand.name
+        ev_root = storage_root / "uploads" / "evidence"
         for sub in (
-            storage_root / "uploads" / "evidence" / name,
+            ev_root / raw_path,
+            ev_root / cand.name,
             storage_root / "uploads" / raw_path,
         ):
             if sub.is_file():
                 return sub
+        if ev_root.is_dir():
+            for match in ev_root.glob(f"*/{cand.name}"):
+                if match.is_file():
+                    return match
     return None
 
 
@@ -50,7 +90,7 @@ def export_inspection_csv(
     output_path: Path,
     manual_observations: list[ManualObservationRecord] | None = None,
 ) -> Path:
-    """Export one persisted inspection and its AI-vs-human review rows to CSV."""
+    """Export one persisted inspection and its AI-vs-human review rows cleanly with CWE-1236 safety."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     manual = manual_observations or []
 
@@ -61,12 +101,18 @@ def export_inspection_csv(
                 "row_source",
                 "inspection_id",
                 "media_type",
+                "original_filename",
+                "corridor_id",
+                "chainage",
+                "triage_priority",
+                "surface_condition",
                 "file_path",
                 "inspection_created_at",
                 "inspector_note",
                 "prediction_id",
                 "ai_class_id",
                 "ai_class_name",
+                "effective_class_name",
                 "ai_confidence",
                 "ai_calibrated_precision",
                 "ai_reliability_tier",
@@ -82,32 +128,36 @@ def export_inspection_csv(
                 "human_reviewed_at",
             ]
         )
+        base = [
+            inspection.id,
+            inspection.media_type,
+            _safe_csv_cell(inspection.original_filename or Path(inspection.file_path).name),
+            _safe_csv_cell(inspection.corridor_id),
+            _safe_csv_cell(inspection.chainage),
+            _safe_csv_cell(inspection.triage_priority),
+            _safe_csv_cell(inspection.surface_condition),
+            _safe_csv_cell(inspection.file_path),
+            inspection.created_at,
+            _safe_csv_cell(inspection.inspector_note),
+        ]
         if not predictions and not manual:
             writer.writerow(
-                [
-                    "inspection",
-                    inspection.id,
-                    inspection.media_type,
-                    inspection.file_path,
-                    inspection.created_at,
-                    inspection.inspector_note,
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-                ]
+                ["inspection", *base, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]
             )
         else:
             for p in predictions:
                 bbox_str = f"[{p.xmin:.1f}, {p.ymin:.1f}, {p.xmax:.1f}, {p.ymax:.1f}]"
+                eff_cls = (
+                    effective_confirmed_class(p) if p.review_status != "rejected" else "REJECTED_FP"
+                )
                 writer.writerow(
                     [
                         "ai_prediction",
-                        inspection.id,
-                        inspection.media_type,
-                        inspection.file_path,
-                        inspection.created_at,
-                        inspection.inspector_note,
+                        *base,
                         p.id,
                         p.class_id,
                         p.class_name,
+                        eff_cls,
                         f"{p.confidence:.4f}",
                         f"{p.calibrated_precision:.3f}" if p.calibrated_precision is not None else "",
                         p.reliability_tier or "",
@@ -119,7 +169,7 @@ def export_inspection_csv(
                         p.model_version,
                         p.review_status,
                         p.corrected_class_name or "",
-                        p.reviewer_note,
+                        _safe_csv_cell(p.reviewer_note),
                         p.reviewed_at or "",
                     ]
                 )
@@ -128,14 +178,11 @@ def export_inspection_csv(
                 writer.writerow(
                     [
                         "manual_observation",
-                        inspection.id,
-                        inspection.media_type,
-                        inspection.file_path,
-                        inspection.created_at,
-                        inspection.inspector_note,
+                        *base,
                         f"M-{m.id}",
                         "",
                         "",
+                        m.class_name,
                         "",
                         "",
                         "",
@@ -147,28 +194,155 @@ def export_inspection_csv(
                         "manual",
                         "confirmed",
                         m.class_name,
-                        m.note,
+                        _safe_csv_cell(m.note),
                         m.created_at,
                     ]
                 )
     return output_path
 
 
-def _wrap_lines(text: str, max_chars: int = 88) -> list[str]:
+def export_inspection_json(
+    inspection: InspectionRecord,
+    predictions: list[PredictionRecord],
+    guidance_history: list[GuidanceRecord],
+    output_path: Path,
+    manual_observations: list[ManualObservationRecord] | None = None,
+    vlm_verification: dict | None = None,
+    heuristic_events: list | None = None,
+) -> Path:
+    """Export machine-readable worklist JSON / approximate camera-EXIF GeoJSON feature."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    manual = manual_observations or []
+    try:
+        exif_meta = json.loads(inspection.exif_json or "{}")
+    except json.JSONDecodeError:
+        exif_meta = {}
+    try:
+        q_meta = json.loads(inspection.quality_json or "{}")
+    except json.JSONDecodeError:
+        q_meta = {}
+
+    confirmed_items = [
+        {
+            "source": "ai_confirmed",
+            "id": p.id,
+            "class_name": effective_confirmed_class(p),
+            "ai_original_class": p.class_name,
+            "confidence": p.confidence,
+            "calibrated_precision": p.calibrated_precision,
+            "bbox_xyxy": [p.xmin, p.ymin, p.xmax, p.ymax],
+            "timestamp_sec": p.timestamp_sec,
+            "track_id": p.track_id,
+            "reviewer_note": p.reviewer_note,
+        }
+        for p in predictions
+        if p.review_status == "confirmed"
+    ] + [
+        {
+            "source": "manual_inspector",
+            "id": f"M-{m.id}",
+            "class_name": m.class_name,
+            "bbox_xyxy": [m.xmin, m.ymin, m.xmax, m.ymax],
+            "timestamp_sec": m.timestamp_sec,
+            "note": m.note,
+        }
+        for m in manual
+    ]
+
+    payload = {
+        "schema_version": "smartroad-worklist-v1",
+        "exported_utc": utc_now_iso(),
+        "scope_notice": (
+            "Human-verifiable decision-support worklist. Not a certified engineering severity "
+            "rating or official highway authority audit."
+        ),
+        "inspection": {
+            "id": inspection.id,
+            "media_type": inspection.media_type,
+            "original_filename": inspection.original_filename or Path(inspection.file_path).name,
+            "created_at": inspection.created_at,
+            "corridor_id": inspection.corridor_id,
+            "chainage": inspection.chainage,
+            "inspector_name": inspection.inspector_name,
+            "surface_condition": inspection.surface_condition,
+            "triage_priority": inspection.triage_priority,
+            "inspector_note": inspection.inspector_note,
+            "quality": q_meta,
+            "camera_exif_metadata": exif_meta,
+        },
+        "confirmed_worklist_items": confirmed_items,
+        "summary_counts": {
+            "ai_total": len(predictions),
+            "confirmed": sum(1 for p in predictions if p.review_status == "confirmed"),
+            "rejected_fp": sum(1 for p in predictions if p.review_status == "rejected"),
+            "uncertain": sum(1 for p in predictions if p.review_status == "uncertain"),
+            "pending": sum(1 for p in predictions if p.review_status == "pending"),
+            "manual_added": len(manual),
+        },
+        "tracked_video_events": [
+            {
+                "group_id": getattr(ev, "group_id", None),
+                "class_name": getattr(ev, "class_name", None),
+                "start_sec": getattr(ev, "start_sec", None),
+                "end_sec": getattr(ev, "end_sec", None),
+                "observation_count": getattr(ev, "observation_count", None),
+                "track_id": getattr(ev, "track_id", None),
+                "is_certified_unique_count": False,
+            }
+            for ev in (heuristic_events or [])
+        ],
+        "vlm_advisory": vlm_verification,
+        "guidance_queries": [
+            {
+                "question": g.question,
+                "mode": g.mode,
+                "abstained": g.abstained,
+                "answer": g.answer,
+                "provider_used": g.provider_used,
+            }
+            for g in guidance_history
+        ],
+    }
+    output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return output_path
+
+
+def _wrap_text_by_width(
+    text: str,
+    max_width_pt: float,
+    fontname: str,
+    fontsize: int,
+    fontfile: str | None = None,
+) -> list[str]:
+    """Wrap prose cleanly using proportional point width and break overly long tokens safely."""
     lines: list[str] = []
     for raw_line in text.splitlines() or [""]:
         words = raw_line.split()
         if not words:
             lines.append("")
             continue
-        cur = words[0]
-        for w in words[1:]:
-            if len(cur) + 1 + len(w) <= max_chars:
-                cur += " " + w
+        cur = ""
+        for w in words:
+            cand = f"{cur} {w}".strip() if cur else w
+            w_pt = (
+                fitz.get_text_length(cand, fontname=fontname, fontsize=fontsize)
+                if not fontfile
+                else len(cand) * fontsize * 0.50
+            )
+            if w_pt <= max_width_pt:
+                cur = cand
             else:
-                lines.append(cur)
-                cur = w
-        lines.append(cur)
+                if cur:
+                    lines.append(cur)
+                # Break oversized single tokens (e.g., long hashes/URLs) so they never clip off page
+                if len(w) > 76:
+                    for i in range(0, len(w), 72):
+                        lines.append(w[i : i + 72])
+                    cur = ""
+                else:
+                    cur = w
+        if cur:
+            lines.append(cur)
     return lines
 
 
@@ -182,32 +356,51 @@ def export_inspection_pdf(
     heuristic_events: list | None = None,
     storage_root: Path | None = None,
 ) -> Path:
-    """Export structured visual PDF report separating AI outputs, HITL review, VLM & RAG."""
+    """Export structured visual PDF report with UTF-8 font support, confirmed-first evidence, and pagination."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     manual = manual_observations or []
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)  # A4
     margin_x = 45
+    max_text_w = 595 - 2 * margin_x
     y = 50
     line_height = 14
 
+    use_ttf = _WINDOWS_UI_FONT.is_file()
+    reg_fontfile = str(_WINDOWS_UI_FONT) if use_ttf else None
+    bold_fontfile = str(_WINDOWS_UI_BOLD) if _WINDOWS_UI_BOLD.is_file() else reg_fontfile
+
+    def _prep_page_fonts(pg: fitz.Page) -> None:
+        if use_ttf and reg_fontfile:
+            pg.insert_font(fontname="ui_reg", fontfile=reg_fontfile)
+            pg.insert_font(fontname="ui_bold", fontfile=bold_fontfile or reg_fontfile)
+
+    _prep_page_fonts(page)
+
     def ensure_space(needed_h: float = 20.0) -> None:
         nonlocal page, y
-        if y + needed_h > 790:
+        if y + needed_h > 785:
             page = doc.new_page(width=595, height=842)
+            _prep_page_fonts(page)
             y = 50
 
     def write_line(text: str, fontsize: int = 10, bold: bool = False) -> None:
         nonlocal y
         ensure_space(line_height + 4)
-        fontname = "helv" if not bold else "hebo"
-        # Replace non-latin1 glyphs cleanly for core Type1 Helvetica fonts
-        safe_txt = text.encode("latin-1", "replace").decode("latin-1")
+        if use_ttf:
+            fontname = "ui_bold" if bold else "ui_reg"
+            safe_txt = text
+        else:
+            fontname = "hebo" if bold else "helv"
+            safe_txt = _transliterate_ascii_safe(text)
         page.insert_text((margin_x, y), safe_txt, fontsize=fontsize, fontname=fontname)
         y += line_height + (2 if fontsize >= 12 else 0)
 
     def write_wrapped(text: str, fontsize: int = 10, bold: bool = False) -> None:
-        for ln in _wrap_lines(text, max_chars=88 if fontsize <= 10 else 72):
+        fontname = ("ui_bold" if bold else "ui_reg") if use_ttf else ("hebo" if bold else "helv")
+        for ln in _wrap_text_by_width(
+            text, max_width_pt=max_text_w, fontname=fontname, fontsize=fontsize, fontfile=reg_fontfile
+        ):
             write_line(ln, fontsize=fontsize, bold=bold)
 
     write_line("SmartRoad AI - Inspection Decision-Support Report", fontsize=15, bold=True)
@@ -219,10 +412,36 @@ def export_inspection_pdf(
     )
     y += 6
 
-    write_line("1. Inspection Summary & Runtime Provenance", fontsize=12, bold=True)
-    write_line(f"Inspection ID: {inspection.id} | Media type: {inspection.media_type}")
-    write_wrapped(f"Controlled media reference: {inspection.file_path}")
+    write_line("1. Inspection Summary & Field Provenance", fontsize=12, bold=True)
+    disp_name = inspection.original_filename or Path(inspection.file_path).name
+    write_line(f"Inspection ID: {inspection.id} | Media type: {inspection.media_type} | File: {disp_name}")
     write_line(f"Created (UTC): {inspection.created_at}")
+
+    meta_fields = [
+        ("Corridor/Route", inspection.corridor_id),
+        ("Chainage", inspection.chainage),
+        ("Inspector", inspection.inspector_name),
+        ("Surface", inspection.surface_condition),
+        ("Crew Triage", inspection.triage_priority),
+    ]
+    non_empty_fields = [f"{k}: {v}" for k, v in meta_fields if v.strip()]
+    if non_empty_fields:
+        write_wrapped(" | ".join(non_empty_fields))
+
+    try:
+        exif_meta = json.loads(inspection.exif_json or "{}")
+    except json.JSONDecodeError:
+        exif_meta = {}
+    if isinstance(exif_meta, dict) and exif_meta.get("has_exif"):
+        exif_bits = []
+        if exif_meta.get("captured_at_exif"):
+            exif_bits.append(f"EXIF Time: {exif_meta['captured_at_exif']}")
+        if exif_meta.get("approx_camera_lat") is not None and exif_meta.get("approx_camera_lon") is not None:
+            exif_bits.append(
+                f"Camera Device EXIF Pos (NOT defect GPS): {exif_meta['approx_camera_lat']}, {exif_meta['approx_camera_lon']}"
+            )
+        if exif_bits:
+            write_wrapped(" | ".join(exif_bits), fontsize=9)
 
     try:
         q_meta = json.loads(inspection.quality_json or "{}")
@@ -260,7 +479,7 @@ def export_inspection_pdf(
     y += 6
 
     # Verified vs Raw AI summary table
-    write_line("2. Distress Summary (Human-Confirmed vs Raw AI)", fontsize=12, bold=True)
+    write_line("2. Distress Summary (Human-Confirmed Worklist vs Raw AI)", fontsize=12, bold=True)
     for cls_name in RDD_CLASS_MAP:
         ai_c = sum(1 for p in predictions if p.class_name == cls_name)
         conf_c = sum(
@@ -277,20 +496,25 @@ def export_inspection_pdf(
             )
     y += 6
 
-    # Embed annotated visual evidence thumbnail(s) if available on disk
+    # Embed confirmed/pending evidence first (never showcase rejected FPs when verified evidence exists)
+    prioritized_preds = sorted(
+        [p for p in predictions if p.review_status != "rejected"],
+        key=lambda p: (0 if p.review_status == "confirmed" else 1, -p.confidence),
+    )
     ev_files: list[tuple[str, Path]] = []
     seen_paths: set[str] = set()
-    for p in predictions:
+    for p in prioritized_preds:
         resolved = _resolve_evidence_file(p.evidence_path, storage_root)
         if resolved is not None and str(resolved) not in seen_paths:
             seen_paths.add(str(resolved))
+            cls_show = effective_confirmed_class(p)
             lbl = (
-                f"Sampled frame {p.timestamp_sec:.2f}s"
+                f"Verified/Active Frame {p.timestamp_sec:.2f}s ({cls_show}, {p.review_status})"
                 if p.timestamp_sec is not None
-                else f"Annotated evidence ({p.class_name})"
+                else f"Annotated Evidence ({cls_show}, {p.review_status})"
             )
             ev_files.append((lbl, resolved))
-            if len(ev_files) >= 2:
+            if len(ev_files) >= 4:
                 break
     if not ev_files and inspection.media_type == "image" and storage_root is not None:
         stem = Path(inspection.file_path).stem
@@ -307,33 +531,41 @@ def export_inspection_pdf(
             page.insert_image(rect, filename=str(img_file), keep_proportion=True)
             y += 180
 
-    write_line("4. AI Predictions & Human Review Log", fontsize=12, bold=True)
+    write_line("4. Human-Verified Observations & AI Audit Log", fontsize=12, bold=True)
+    # Compact log: avoid multi-page bloat on massive rejected raw video frames
+    non_rejected = [p for p in predictions if p.review_status != "rejected"]
+    rejected_only = [p for p in predictions if p.review_status == "rejected"]
     if not predictions:
         write_line("No AI detections recorded for this inspection.")
     else:
-        for idx, p in enumerate(predictions, start=1):
-            ts_info = f" | Timestamp: {p.timestamp_sec:.3f}s" if p.timestamp_sec is not None else ""
+        for idx, p in enumerate(non_rejected[:60], start=1):
+            ts_info = f" | t={p.timestamp_sec:.2f}s" if p.timestamp_sec is not None else ""
             trk_info = f" | Track #{p.track_id}" if p.track_id is not None else ""
             cal_info = (
                 f" | ValPrec ~{p.calibrated_precision * 100:.0f}%"
                 if p.calibrated_precision is not None
                 else ""
             )
+            reclass_str = f" -> Human: {p.corrected_class_name}" if p.corrected_class_name else ""
             write_wrapped(
-                f"#{idx} [Pred ID {p.id}] AI Class: {p.class_name} | "
-                f"Conf: {p.confidence:.2f}{cal_info}{ts_info}{trk_info} | "
-                f"Box: ({p.xmin:.1f}, {p.ymin:.1f}, {p.xmax:.1f}, {p.ymax:.1f})"
+                f"#{idx} [Pred #{p.id}] AI: {p.class_name} ({p.confidence:.2f}{cal_info}){ts_info}{trk_info} | "
+                f"Status: {p.review_status.upper()}{reclass_str} | Box: ({p.xmin:.0f},{p.ymin:.0f},{p.xmax:.0f},{p.ymax:.0f})"
+                + (f" | Note: {p.reviewer_note}" if p.reviewer_note.strip() else "")
             )
-            reclass_str = (
-                f" | Reclassified -> {p.corrected_class_name}"
-                if p.corrected_class_name
-                else ""
+        if len(non_rejected) > 60:
+            write_line(f"  ... ({len(non_rejected) - 60} additional pending/confirmed predictions omitted; see CSV/JSON export)", fontsize=9)
+        if rejected_only:
+            write_line(
+                f"Rejected AI False Positives (Audit Log Only): {len(rejected_only)} item(s)",
+                fontsize=9,
+                bold=True,
             )
-            write_wrapped(
-                f"   Model: {p.model_name} ({p.model_version}) -> "
-                f"Human Review Status: {p.review_status.upper()}{reclass_str}"
-                + (f" | Reviewer note: {p.reviewer_note}" if p.reviewer_note.strip() else "")
-            )
+            for p in rejected_only[:20]:
+                write_wrapped(
+                    f"  [Pred #{p.id}] AI: {p.class_name} ({p.confidence:.2f}) -> Status: REJECTED"
+                    + (f" | Note: {p.reviewer_note}" if p.reviewer_note.strip() else ""),
+                    fontsize=9,
+                )
 
     if manual:
         y += 4
@@ -349,7 +581,7 @@ def export_inspection_pdf(
     if heuristic_events:
         y += 4
         write_line("Tracked Video Event Groups (Advisory - Not Certified Unique Counts):", fontsize=10, bold=True)
-        for ev in heuristic_events:
+        for ev in heuristic_events[:30]:
             write_line(
                 f"  Group {ev.group_id}: {ev.class_name} ({ev.start_sec:.2f}s -> {ev.end_sec:.2f}s, "
                 f"{ev.observation_count} frame obs., max conf {ev.max_confidence:.2f})"
@@ -394,6 +626,17 @@ def export_inspection_pdf(
                         f"score={c.get('score', 0.0):.3f})"
                     )
             y += 4
+
+    # Stamp consistent Page X of Y footer across every page
+    total_pages = len(doc)
+    for page_idx, pg in enumerate(doc, start=1):
+        footer = f"SmartRoad AI | Inspection #{inspection.id} | Page {page_idx} of {total_pages}"
+        pg.insert_text(
+            (margin_x, 818),
+            footer if use_ttf else _transliterate_ascii_safe(footer),
+            fontsize=8,
+            fontname="ui_reg" if use_ttf else "helv",
+        )
 
     doc.save(str(output_path))
     doc.close()

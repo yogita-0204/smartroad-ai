@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpen, Cpu, Database, ExternalLink } from "lucide-react";
-import { getRagDocumentPdfUrl, getSystemInfo } from "@/lib/api";
+import { AlertTriangle, BookOpen, Cpu, Database, ExternalLink, Upload } from "lucide-react";
+import { getRagDocumentPdfUrl, getSystemInfo, uploadCustomSopPdf } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import type { SystemInfo } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +13,11 @@ export function SystemInfoClient() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sopFile, setSopFile] = useState<File | null>(null);
+  const [sopTitle, setSopTitle] = useState("");
+  const [sopId, setSopId] = useState("");
+  const [uploadingSop, setUploadingSop] = useState(false);
+  const [sopStatus, setSopStatus] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -27,6 +33,30 @@ export function SystemInfoClient() {
       }
     })();
   }, []);
+
+  async function handleSopUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sopFile || !sopTitle.trim()) return;
+    setUploadingSop(true);
+    setSopStatus(null);
+    setErrorMsg(null);
+    try {
+      await uploadCustomSopPdf(
+        sopFile,
+        sopTitle.trim(),
+        sopId.trim() || "ORG-SOP"
+      );
+      setInfo(await getSystemInfo());
+      setSopFile(null);
+      setSopTitle("");
+      setSopId("");
+      setSopStatus("Approved SOP indexed into FAISS + BM25 cleanly.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "SOP upload failed.");
+    } finally {
+      setUploadingSop(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -473,6 +503,58 @@ export function SystemInfoClient() {
               </table>
             </div>
           )}
+          <form
+            onSubmit={handleSopUpload}
+            className="mt-5 space-y-3 rounded-md border border-[#22324a] bg-[#0b111b]/80 p-4"
+          >
+            <div className="text-xs font-semibold text-[#f1f5f9]">
+              Add Organization-Approved SOP / Spec PDF (Local Index Only)
+            </div>
+            <p className="text-[11px] text-[#94a3b8]">
+              Upload licensed local manuals (e.g., IRC:82, MoRTH Clause 3004, State DOT Specs) to index alongside public FHWA references without redistributing them.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="file"
+                accept=".pdf"
+                aria-label="Local approved SOP PDF"
+                disabled={uploadingSop}
+                onChange={(e) => setSopFile(e.target.files?.[0] ?? null)}
+                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+              />
+              <input
+                type="text"
+                value={sopTitle}
+                disabled={uploadingSop}
+                onChange={(e) => setSopTitle(e.target.value)}
+                placeholder="Manual title (e.g., IRC:82 Bituminous Maintenance)"
+                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+              />
+              <input
+                type="text"
+                value={sopId}
+                disabled={uploadingSop}
+                onChange={(e) => setSopId(e.target.value)}
+                placeholder="Identifier (e.g., IRC-82)"
+                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={uploadingSop || !sopFile || !sopTitle.trim()}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                {uploadingSop ? "Indexing PDF..." : "Upload & Reindex SOP"}
+              </Button>
+              {sopStatus && (
+                <span className="text-xs text-[#34d399]" role="status">
+                  {sopStatus}
+                </span>
+              )}
+            </div>
+          </form>
         </CardContent>
       </Card>
     </div>

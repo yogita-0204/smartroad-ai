@@ -4,17 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from computer_vision.config import CLASS_DESCRIPTIONS, ID_TO_CLASS, RDD_CLASS_MAP, REPO_ROOT
+from computer_vision.quality import MAX_IMAGE_PIXELS_CAP, inspect_and_normalize_image
 
 ALLOWED_IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 MAX_IMAGE_BYTES: int = 25 * 1024 * 1024  # 25 MB safety limit for 8GB RAM laptop
+MIN_CALIBRATION_BIN_SAMPLES: int = 5
 DEFAULT_CALIBRATION_PATH: Path = REPO_ROOT / "models" / "calibration.json"
 DEFAULT_METRICS_PATH: Path = REPO_ROOT / "models" / "metrics_summary.json"
 
@@ -40,8 +45,12 @@ class Detection:
         return CLASS_DESCRIPTIONS.get(self.class_name, self.class_name)
 
 
-def validate_image_file(image_path: Path, max_bytes: int = MAX_IMAGE_BYTES) -> None:
-    """Validate image path, extension, and file size before decoding."""
+def validate_image_file(
+    image_path: Path,
+    max_bytes: int = MAX_IMAGE_BYTES,
+    max_pixels: int = MAX_IMAGE_PIXELS_CAP,
+) -> None:
+    """Validate image path, extension, file size, and pixel dimensions before full decode."""
     if not image_path.exists() or not image_path.is_file():
         raise FileNotFoundError(f"Image file not found: {image_path}")
     if image_path.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
@@ -53,6 +62,21 @@ def validate_image_file(image_path: Path, max_bytes: int = MAX_IMAGE_BYTES) -> N
         raise ValueError(f"Image file is empty: {image_path}")
     if size > max_bytes:
         raise ValueError(f"Image exceeds {max_bytes // (1024 * 1024)} MB limit: {size} bytes")
+    prev_max = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = max_pixels
+    try:
+        with Image.open(image_path) as im:
+            w, h = im.size
+            if w <= 0 or h <= 0 or (w * h) > max_pixels:
+                raise ValueError(
+                    f"Image pixel dimensions {w}x{h} ({w * h:,} px) exceed {max_pixels:,} px limit."
+                )
+    except Image.DecompressionBombError as exc:
+        raise ValueError(f"Image exceeds safe pixel decompression limit ({max_pixels:,} px).") from exc
+    except OSError as exc:
+        raise ValueError(f"Invalid or corrupted image file: {image_path}") from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = prev_max
 
 
 def compute_iou_xyxy(
@@ -116,27 +140,41 @@ def lookup_calibrated_precision(
     confidence: float,
     calibration_data: dict,
 ) -> tuple[float | None, str | None]:
-    """Return (empirical_precision, reliability_tier) for a prediction confidence."""
+    """Return (empirical_precision, reliability_tier) guarded by minimum bin sample size."""
     classes = calibration_data.get("classes", {})
     cls_info = classes.get(class_name)
     if not isinstance(cls_info, dict):
         return None, None
     bins = cls_info.get("confidence_bins", [])
+    # Require >= MIN_CALIBRATION_BIN_SAMPLES so single-sample tail bins (e.g., n=1) never fake 100% precision.
+    well_populated = [
+        b
+        for b in bins
+        if b.get("empirical_precision") is not None
+        and int(b.get("count", 0)) >= MIN_CALIBRATION_BIN_SAMPLES
+    ]
     matched_prec: float | None = None
+    matched_low_sample = False
     for b in bins:
         rng = b.get("range", [])
         if len(rng) == 2 and float(rng[0]) <= confidence <= float(rng[1]) + 1e-6:
             ep = b.get("empirical_precision")
-            if ep is not None:
+            cnt = int(b.get("count", 0))
+            if ep is not None and cnt >= MIN_CALIBRATION_BIN_SAMPLES:
                 matched_prec = round(float(ep), 3)
+            elif well_populated:
+                matched_low_sample = True
             break
-    if matched_prec is None and bins:
-        # Extrapolate cleanly from highest populated bin if score sits above observed val range
-        populated = [b for b in bins if b.get("empirical_precision") is not None]
-        if populated and confidence >= float(populated[-1]["range"][0]):
-            matched_prec = round(float(populated[-1]["empirical_precision"]), 3)
-        elif populated and confidence < float(populated[0]["range"][0]):
-            matched_prec = round(float(populated[0]["empirical_precision"]), 3)
+
+    if matched_prec is None and well_populated:
+        if confidence >= float(well_populated[-1]["range"][0]):
+            matched_prec = round(float(well_populated[-1]["empirical_precision"]), 3)
+        elif confidence < float(well_populated[0]["range"][0]):
+            matched_prec = round(float(well_populated[0]["empirical_precision"]), 3)
+        elif matched_low_sample:
+            lower = [b for b in well_populated if float(b["range"][0]) <= confidence]
+            ref = lower[-1] if lower else well_populated[0]
+            matched_prec = round(float(ref["empirical_precision"]), 3)
 
     if matched_prec is None:
         return None, None
@@ -210,6 +248,7 @@ class RoadDamageDetector:
         self.active_backend = "custom-fn" if predict_fn is not None else "pytorch-cpu"
         self.calibration_data = load_calibration_profile(calibration_path)
         self._yolo = None
+        self._predict_lock = threading.Lock()
 
         if self._predict_fn is None:
             self._load_yolo_weights()
@@ -222,17 +261,16 @@ class RoadDamageDetector:
                 f"Trained model weights not found: {self.weights_path}. "
                 "Train YOLO11n on Kaggle using notebooks/train_yolo11n_kaggle.ipynb and place best.pt there."
             )
+        # Bound intra-op CPU threads on i5-1235U to avoid E-core thrashing alongside FastAPI/FAISS.
+        os.environ.setdefault("ORT_INTRA_OP_NUM_THREADS", "4")
+        os.environ.setdefault("OMP_NUM_THREADS", "4")
+        try:
+            cv2.setNumThreads(4)
+        except Exception:
+            pass
         from ultralytics import YOLO
 
-        pt_model = YOLO(str(self.weights_path))
-        model_names = {int(k): str(v) for k, v in pt_model.names.items()}
         expected_names = {idx: name for name, idx in RDD_CLASS_MAP.items()}
-        if self.require_rdd_classes and model_names != expected_names:
-            raise ValueError(
-                f"Loaded checkpoint classes {model_names} do not match canonical RDD2022 "
-                f"classes {expected_names}. Do not treat COCO zero-shot labels as road damage."
-            )
-
         self.model_name = self.weights_path.stem
         self.model_version = f"sha256:{_file_short_sha256(self.weights_path)}"
 
@@ -245,14 +283,31 @@ class RoadDamageDetector:
         if self.runtime_backend == "pytorch":
             use_onnx = False
 
+        # Try ONNX directly FIRST so PyTorch .pt weights are never needlessly loaded into 8GB RAM.
         if use_onnx:
             try:
-                self._yolo = YOLO(str(onnx_candidate), task="detect")
+                onnx_model = YOLO(str(onnx_candidate), task="detect")
+                onnx_names = {int(k): str(v) for k, v in (onnx_model.names or {}).items()}
+                if self.require_rdd_classes and onnx_names != expected_names:
+                    raise ValueError(
+                        f"ONNX model classes {onnx_names} do not match canonical RDD2022 {expected_names}."
+                    )
+                self._yolo = onnx_model
                 self.active_backend = "onnx-fp32"
                 return
+            except ValueError:
+                raise
             except Exception:
                 # Fallback gracefully to PyTorch .pt if ONNX Runtime fails to initialize
                 pass
+
+        pt_model = YOLO(str(self.weights_path))
+        model_names = {int(k): str(v) for k, v in pt_model.names.items()}
+        if self.require_rdd_classes and model_names != expected_names:
+            raise ValueError(
+                f"Loaded checkpoint classes {model_names} do not match canonical RDD2022 "
+                f"classes {expected_names}. Do not treat COCO zero-shot labels as road damage."
+            )
 
         self._yolo = pt_model
         self.active_backend = "pytorch-cpu"
@@ -265,14 +320,15 @@ class RoadDamageDetector:
         if self._predict_fn is not None:
             return self._predict_fn(image_bgr)
         assert self._yolo is not None
-        result = self._yolo.predict(
-            source=image_bgr,
-            conf=conf_threshold,
-            iou=self.iou_threshold,
-            imgsz=self.imgsz,
-            device="cpu",
-            verbose=False,
-        )[0]
+        with self._predict_lock:
+            result = self._yolo.predict(
+                source=image_bgr,
+                conf=conf_threshold,
+                iou=self.iou_threshold,
+                imgsz=self.imgsz,
+                device="cpu",
+                verbose=False,
+            )[0]
         raw_preds: list[tuple[int, float, tuple[float, float, float, float]]] = []
         if result.boxes is not None:
             for box in result.boxes:
@@ -364,12 +420,12 @@ class RoadDamageDetector:
         conf_threshold: float | None = None,
         use_tiling: bool = False,
         cross_class_nms: bool = False,
+        image_bgr: np.ndarray | None = None,
     ) -> list[Detection]:
-        """Validate, decode, and run detection on an image file."""
-        validate_image_file(image_path)
-        image_bgr = cv2.imread(str(image_path))
+        """Validate, normalize EXIF if needed, decode once, and run detection on an image file."""
         if image_bgr is None:
-            raise ValueError(f"OpenCV could not decode image file: {image_path}")
+            validate_image_file(image_path)
+            image_bgr, _ = inspect_and_normalize_image(image_path)
 
         detections = self.predict_array(
             image_bgr,

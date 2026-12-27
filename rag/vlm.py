@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -14,6 +16,7 @@ from dotenv import load_dotenv
 from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP
 from inspection.models import InspectionRecord, PredictionRecord
 from rag.config import DEFAULT_GEMINI_MODEL
+from rag.generator import RagRateLimitError, RagUpstreamError, _get_genai_client
 
 load_dotenv()
 
@@ -148,22 +151,54 @@ def _call_gemini_vision(image_bytes: bytes, prompt: str, model_name: str | None 
         or os.environ.get("SMARTROAD_GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
         or DEFAULT_GEMINI_MODEL
     )
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=resolved_model,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
-            prompt,
-        ],
-        config=types.GenerateContentConfig(
-            temperature=0.1,
-            response_mime_type="application/json",
-        ),
-    )
-    return (response.text or "").strip()
+    client = _get_genai_client(api_key)
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=resolved_model,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
+                    prompt,
+                ],
+                config=types.GenerateContentConfig(
+                    temperature=0.1,
+                    max_output_tokens=1200,
+                    response_mime_type="application/json",
+                ),
+            )
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raise RagUpstreamError("Gemini Vision returned an empty response.")
+            return text
+        except RagUpstreamError:
+            raise
+        except Exception as exc:
+            msg = str(exc).lower()
+            is_rate = "429" in msg or "resource_exhausted" in msg or "quota" in msg
+            is_transient = is_rate or "503" in msg or "unavailable" in msg or "timeout" in msg
+            if is_transient and attempt < 2:
+                time.sleep(1.5 * (2**attempt))
+                continue
+            if is_rate:
+                raise RagRateLimitError(
+                    "Gemini Vision rate limit or quota exceeded. Retry shortly."
+                ) from exc
+            raise RagUpstreamError(f"Gemini Vision call failed: {type(exc).__name__}") from exc
+    raise RagUpstreamError("Gemini Vision call failed.")
+
+
+def _extract_json_object(raw: str) -> dict:
+    clean = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw.strip(), flags=re.IGNORECASE)
+    try:
+        return json.loads(clean)
+    except json.JSONDecodeError:
+        start = clean.find("{")
+        end = clean.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(clean[start : end + 1])
+        raise
 
 
 def verify_inspection_with_vlm(
@@ -180,14 +215,10 @@ def verify_inspection_with_vlm(
     provider_label = "custom-mock-vlm" if vlm_fn is not None else f"gemini-vision:{active_model}"
     raw = (vlm_fn(jpeg_bytes, prompt) if vlm_fn is not None else _call_gemini_vision(jpeg_bytes, prompt)).strip()
 
-    # Strip accidental markdown code fences if a mock or model emits them
-    if raw.startswith("```"):
-        raw = raw.strip("`").lstrip("json").strip()
-
     try:
-        parsed = json.loads(raw)
+        parsed = _extract_json_object(raw)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Vision model returned invalid JSON second opinion: {exc}") from exc
+        raise RagUpstreamError(f"Vision model returned invalid JSON second opinion: {exc}") from exc
 
     valid_pred_ids = {p.id for p in predictions}
     valid_agreements = {"agree", "uncertain", "possible_false_positive", "possible_reclassify"}

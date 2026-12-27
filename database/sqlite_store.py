@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
+import math
 import sqlite3
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
 import yaml
+from PIL import Image, ImageOps
 
 from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP, REPO_ROOT
 from computer_vision.detector import Detection
@@ -121,6 +125,14 @@ CREATE INDEX IF NOT EXISTS idx_vlm_inspection ON vlm_verifications(inspection_id
 _MIGRATION_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("inspections", "quality_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("inspections", "inference_meta_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("inspections", "original_filename", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "media_sha256", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "corridor_id", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "chainage", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "inspector_name", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "surface_condition", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "triage_priority", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "exif_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("predictions", "track_id", "INTEGER"),
     ("predictions", "calibrated_precision", "REAL"),
     ("predictions", "reliability_tier", "TEXT"),
@@ -140,14 +152,25 @@ class InspectionStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON;")
-        return conn
+        try:
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA busy_timeout = 5000;")
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
             conn.executescript(SCHEMA_SQL)
             for table, col, ddl in _MIGRATION_COLUMNS:
                 existing = {
@@ -167,6 +190,14 @@ class InspectionStore:
         single_evidence_path: str | None = None,
         quality_meta: dict | None = None,
         inference_meta: dict | None = None,
+        original_filename: str = "",
+        media_sha256: str = "",
+        corridor_id: str = "",
+        chainage: str = "",
+        inspector_name: str = "",
+        surface_condition: str = "",
+        triage_priority: str = "",
+        exif_meta: dict | None = None,
     ) -> int:
         """Persist an inspection, its immutable AI predictions, and initial pending reviews."""
         if media_type not in VALID_MEDIA_TYPES:
@@ -175,17 +206,35 @@ class InspectionStore:
         evidence_map = evidence_paths_by_frame or {}
         q_json = json.dumps(quality_meta or {})
         inf_json = json.dumps(inference_meta or {})
+        ex_json = json.dumps(exif_meta or {})
 
         with self._connect() as conn:
             cur = conn.execute(
                 """
                 INSERT INTO inspections (
                     media_type, file_path, created_at, inspector_note,
-                    quality_json, inference_meta_json
+                    quality_json, inference_meta_json,
+                    original_filename, media_sha256, corridor_id, chainage,
+                    inspector_name, surface_condition, triage_priority, exif_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (media_type, file_path, created_at, inspector_note, q_json, inf_json),
+                (
+                    media_type,
+                    file_path,
+                    created_at,
+                    inspector_note,
+                    q_json,
+                    inf_json,
+                    original_filename.strip(),
+                    media_sha256.strip(),
+                    corridor_id.strip(),
+                    chainage.strip(),
+                    inspector_name.strip(),
+                    surface_condition.strip(),
+                    triage_priority.strip(),
+                    ex_json,
+                ),
             )
             inspection_id = int(cur.lastrowid)
 
@@ -241,7 +290,9 @@ class InspectionStore:
             rows = conn.execute(
                 """
                 SELECT id, media_type, file_path, created_at, inspector_note,
-                       quality_json, inference_meta_json
+                       quality_json, inference_meta_json,
+                       original_filename, media_sha256, corridor_id, chainage,
+                       inspector_name, surface_condition, triage_priority, exif_json
                 FROM inspections
                 ORDER BY id DESC
                 LIMIT ?
@@ -257,9 +308,28 @@ class InspectionStore:
                 inspector_note=str(r["inspector_note"]),
                 quality_json=str(r["quality_json"] or "{}"),
                 inference_meta_json=str(r["inference_meta_json"] or "{}"),
+                original_filename=str(r["original_filename"] or ""),
+                media_sha256=str(r["media_sha256"] or ""),
+                corridor_id=str(r["corridor_id"] or ""),
+                chainage=str(r["chainage"] or ""),
+                inspector_name=str(r["inspector_name"] or ""),
+                surface_condition=str(r["surface_condition"] or ""),
+                triage_priority=str(r["triage_priority"] or ""),
+                exif_json=str(r["exif_json"] or "{}"),
             )
             for r in rows
         ]
+
+    def find_inspection_by_sha256(self, media_sha256: str) -> int | None:
+        clean = media_sha256.strip()
+        if not clean:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id FROM inspections WHERE media_sha256 = ? ORDER BY id DESC LIMIT 1",
+                (clean,),
+            ).fetchone()
+        return int(row["id"]) if row is not None else None
 
     def get_inspection(
         self, inspection_id: int
@@ -268,7 +338,9 @@ class InspectionStore:
             row = conn.execute(
                 """
                 SELECT id, media_type, file_path, created_at, inspector_note,
-                       quality_json, inference_meta_json
+                       quality_json, inference_meta_json,
+                       original_filename, media_sha256, corridor_id, chainage,
+                       inspector_name, surface_condition, triage_priority, exif_json
                 FROM inspections
                 WHERE id = ?
                 """,
@@ -316,6 +388,14 @@ class InspectionStore:
             inspector_note=str(row["inspector_note"]),
             quality_json=str(row["quality_json"] or "{}"),
             inference_meta_json=str(row["inference_meta_json"] or "{}"),
+            original_filename=str(row["original_filename"] or ""),
+            media_sha256=str(row["media_sha256"] or ""),
+            corridor_id=str(row["corridor_id"] or ""),
+            chainage=str(row["chainage"] or ""),
+            inspector_name=str(row["inspector_name"] or ""),
+            surface_condition=str(row["surface_condition"] or ""),
+            triage_priority=str(row["triage_priority"] or ""),
+            exif_json=str(row["exif_json"] or "{}"),
         )
         preds = [
             PredictionRecord(
@@ -414,6 +494,8 @@ class InspectionStore:
         if clean_cls is None:
             raise ValueError("class_name is required for manual observation.")
         x1, y1, x2, y2 = [float(v) for v in bbox_xyxy]
+        if not all(math.isfinite(v) for v in (x1, y1, x2, y2)):
+            raise ValueError("Bounding box coordinates must be finite numbers.")
         xmin, xmax = sorted((x1, x2))
         ymin, ymax = sorted((y1, y2))
         if xmax - xmin < 1.0 or ymax - ymin < 1.0:
@@ -514,6 +596,117 @@ class InspectionStore:
                 (note, inspection_id),
             )
             return cur.rowcount > 0
+
+    def update_inspection_metadata(
+        self,
+        inspection_id: int,
+        inspector_note: str | None = None,
+        corridor_id: str | None = None,
+        chainage: str | None = None,
+        inspector_name: str | None = None,
+        surface_condition: str | None = None,
+        triage_priority: str | None = None,
+    ) -> bool:
+        fields: list[str] = []
+        params: list[object] = []
+        mapping = {
+            "inspector_note": inspector_note,
+            "corridor_id": corridor_id,
+            "chainage": chainage,
+            "inspector_name": inspector_name,
+            "surface_condition": surface_condition,
+            "triage_priority": triage_priority,
+        }
+        for col, val in mapping.items():
+            if val is not None:
+                fields.append(f"{col} = ?")
+                params.append(val.strip() if col != "inspector_note" else val)
+        if not fields:
+            return True
+        params.append(inspection_id)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE inspections SET {', '.join(fields)} WHERE id = ?",
+                tuple(params),
+            )
+            return cur.rowcount > 0
+
+    def bulk_update_reviews(
+        self,
+        inspection_id: int,
+        status: str,
+        reviewer_note: str = "",
+        min_confidence: float | None = None,
+        max_confidence: float | None = None,
+        only_pending: bool = True,
+    ) -> int:
+        """Bulk-update review statuses for predictions matching optional confidence bounds."""
+        clean_status = validate_review_status(status)
+        now = utc_now_iso()
+        clauses = ["p.inspection_id = ?"]
+        params: list[object] = [inspection_id]
+        if only_pending:
+            clauses.append("COALESCE(r.status, 'pending') = 'pending'")
+        if min_confidence is not None:
+            clauses.append("p.confidence >= ?")
+            params.append(float(min_confidence))
+        if max_confidence is not None:
+            clauses.append("p.confidence <= ?")
+            params.append(float(max_confidence))
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT p.id
+                FROM predictions p
+                LEFT JOIN reviews r ON r.prediction_id = p.id
+                WHERE {' AND '.join(clauses)}
+                """,
+                tuple(params),
+            ).fetchall()
+            updated = 0
+            for r in rows:
+                pid = int(r["id"])
+                conn.execute(
+                    """
+                    INSERT INTO reviews (prediction_id, status, reviewer_note, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(prediction_id) DO UPDATE SET
+                        status = excluded.status,
+                        reviewer_note = CASE
+                            WHEN excluded.reviewer_note != '' THEN excluded.reviewer_note
+                            ELSE reviews.reviewer_note
+                        END,
+                        updated_at = excluded.updated_at
+                    """,
+                    (pid, clean_status, reviewer_note, now),
+                )
+                updated += 1
+        return updated
+
+    def delete_inspection(self, inspection_id: int) -> dict | None:
+        """Delete an inspection (cascading predictions, reviews, manual & VLM rows) and return media refs."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT file_path, inference_meta_json FROM inspections WHERE id = ?",
+                (inspection_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            ev_rows = conn.execute(
+                "SELECT DISTINCT evidence_path FROM predictions WHERE inspection_id = ? AND evidence_path IS NOT NULL",
+                (inspection_id,),
+            ).fetchall()
+            conn.execute("DELETE FROM inspections WHERE id = ?", (inspection_id,))
+        try:
+            inf_meta = json.loads(str(row["inference_meta_json"] or "{}"))
+        except json.JSONDecodeError:
+            inf_meta = {}
+        return {
+            "file_path": str(row["file_path"]),
+            "evidence_paths": [str(r["evidence_path"]) for r in ev_rows if r["evidence_path"]],
+            "browser_preview_path": inf_meta.get("browser_preview_path"),
+        }
 
     def save_vlm_verification(
         self,
@@ -675,7 +868,8 @@ class InspectionStore:
             recent_rows = conn.execute(
                 """
                 SELECT
-                    i.id, i.media_type, i.file_path, i.created_at, i.inspector_note,
+                    i.id, i.media_type, i.file_path, i.original_filename,
+                    i.corridor_id, i.triage_priority, i.created_at, i.inspector_note,
                     COUNT(p.id) AS prediction_count,
                     SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
                     SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count
@@ -702,7 +896,9 @@ class InspectionStore:
                 {
                     "id": int(r["id"]),
                     "media_type": str(r["media_type"]),
-                    "media_ref": Path(str(r["file_path"])).name,
+                    "media_ref": str(r["original_filename"] or Path(str(r["file_path"])).name),
+                    "corridor_id": str(r["corridor_id"] or ""),
+                    "triage_priority": str(r["triage_priority"] or ""),
                     "created_at": str(r["created_at"]),
                     "inspector_note": str(r["inspector_note"]),
                     "prediction_count": int(r["prediction_count"]),
@@ -773,8 +969,9 @@ class InspectionStore:
         date_from: str | None = None,
         date_to: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict]:
-        """Search and filter inspections with aggregated detection and review counts."""
+        """Search and filter inspections with normalized #ID matching, escaped LIKE, and active/manual classes."""
         where_clauses: list[str] = []
         params: list[object] = []
 
@@ -788,11 +985,33 @@ class InspectionStore:
             where_clauses.append("substr(i.created_at, 1, 10) <= ?")
             params.append(date_to)
         if search and search.strip():
-            term = f"%{search.strip()}%"
+            raw_s = search.strip()
+            id_q = raw_s.lstrip("#").strip()
+            esc = raw_s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            term = f"%{esc}%"
+            id_esc = id_q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            id_term = f"%{id_esc}%"
             where_clauses.append(
-                "(CAST(i.id AS TEXT) LIKE ? OR i.file_path LIKE ? OR i.inspector_note LIKE ?)"
+                """(
+                    CAST(i.id AS TEXT) LIKE ? ESCAPE '\\'
+                    OR i.file_path LIKE ? ESCAPE '\\'
+                    OR i.original_filename LIKE ? ESCAPE '\\'
+                    OR i.inspector_note LIKE ? ESCAPE '\\'
+                    OR i.corridor_id LIKE ? ESCAPE '\\'
+                    OR i.chainage LIKE ? ESCAPE '\\'
+                    OR i.inspector_name LIKE ? ESCAPE '\\'
+                    OR EXISTS (
+                        SELECT 1 FROM predictions px
+                        LEFT JOIN reviews rx ON rx.prediction_id = px.id
+                        WHERE px.inspection_id = i.id AND rx.reviewer_note LIKE ? ESCAPE '\\'
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM manual_observations mx
+                        WHERE mx.inspection_id = i.id AND mx.note LIKE ? ESCAPE '\\'
+                    )
+                )"""
             )
-            params.extend([term, term, term])
+            params.extend([id_term, term, term, term, term, term, term, term, term])
         if damage_class:
             where_clauses.append(
                 """
@@ -800,6 +1019,7 @@ class InspectionStore:
                     SELECT 1 FROM predictions px
                     LEFT JOIN reviews rx ON rx.prediction_id = px.id
                     WHERE px.inspection_id = i.id
+                      AND COALESCE(rx.status, 'pending') != 'rejected'
                       AND COALESCE(rx.corrected_class_name, px.class_name) = ?
                 ) OR EXISTS (
                     SELECT 1 FROM manual_observations mx
@@ -823,13 +1043,19 @@ class InspectionStore:
         where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
         sql = f"""
             SELECT
-                i.id, i.media_type, i.file_path, i.created_at, i.inspector_note,
+                i.id, i.media_type, i.file_path, i.original_filename,
+                i.corridor_id, i.chainage, i.triage_priority,
+                i.created_at, i.inspector_note,
                 COUNT(p.id) AS prediction_count,
                 SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
                 SUM(CASE WHEN COALESCE(r.status, 'pending') = 'rejected' THEN 1 ELSE 0 END) AS rejected_count,
                 SUM(CASE WHEN COALESCE(r.status, 'pending') = 'uncertain' THEN 1 ELSE 0 END) AS uncertain_count,
                 SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count,
-                GROUP_CONCAT(DISTINCT COALESCE(r.corrected_class_name, p.class_name)) AS classes_csv,
+                GROUP_CONCAT(DISTINCT CASE
+                    WHEN COALESCE(r.status, 'pending') != 'rejected'
+                    THEN COALESCE(r.corrected_class_name, p.class_name)
+                END) AS ai_classes_csv,
+                (SELECT GROUP_CONCAT(DISTINCT mx.class_name) FROM manual_observations mx WHERE mx.inspection_id = i.id) AS manual_classes_csv,
                 (SELECT COUNT(*) FROM guidance_history gh WHERE gh.inspection_id = i.id) AS guidance_count
             FROM inspections i
             LEFT JOIN predictions p ON p.inspection_id = i.id
@@ -837,21 +1063,27 @@ class InspectionStore:
             {where_sql}
             GROUP BY i.id
             ORDER BY i.id DESC
-            LIMIT ?
+            LIMIT ? OFFSET ?
         """
-        params.append(limit)
+        params.extend([limit, max(0, offset)])
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
 
         results: list[dict] = []
         for r in rows:
-            raw_classes = r["classes_csv"] or ""
-            classes = sorted({c for c in str(raw_classes).split(",") if c})
+            raw_ai = str(r["ai_classes_csv"] or "")
+            raw_man = str(r["manual_classes_csv"] or "")
+            classes = sorted(
+                {c for c in (raw_ai + "," + raw_man).split(",") if c}
+            )
             results.append(
                 {
                     "id": int(r["id"]),
                     "media_type": str(r["media_type"]),
-                    "media_ref": Path(str(r["file_path"])).name,
+                    "media_ref": str(r["original_filename"] or Path(str(r["file_path"])).name),
+                    "corridor_id": str(r["corridor_id"] or ""),
+                    "chainage": str(r["chainage"] or ""),
+                    "triage_priority": str(r["triage_priority"] or ""),
                     "created_at": str(r["created_at"]),
                     "inspector_note": str(r["inspector_note"]),
                     "prediction_count": int(r["prediction_count"]),
@@ -900,10 +1132,23 @@ class InspectionStore:
                 img_path = (uploads_root / insp.file_path).resolve()
                 if not img_path.is_file():
                     continue
-                im = cv2.imread(str(img_path))
-                if im is None:
-                    continue
-                h, w = im.shape[:2]
+                stem = f"hitl_{insp.id:05d}_{img_path.stem}"
+                # EXIF-normalize and strip GPS/metadata cleanly so exported images align 1:1 with YOLO boxes.
+                try:
+                    with Image.open(img_path) as raw_pil:
+                        clean_pil = ImageOps.exif_transpose(raw_pil).convert("RGB")
+                        w, h = clean_pil.size
+                        buf = io.BytesIO()
+                        clean_pil.save(buf, format="JPEG", quality=92)
+                        clean_bytes = buf.getvalue()
+                    arc_ext = ".jpg"
+                except Exception:
+                    im = cv2.imread(str(img_path))
+                    if im is None:
+                        continue
+                    h, w = im.shape[:2]
+                    clean_bytes = img_path.read_bytes()
+                    arc_ext = img_path.suffix.lower()
                 if w <= 0 or h <= 0:
                     continue
 
@@ -925,8 +1170,7 @@ class InspectionStore:
                     bh = max(1e-4, min(1.0, abs(m.ymax - m.ymin) / h))
                     yolo_lines.append(f"{cid} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f}")
 
-                stem = f"hitl_{insp.id:05d}_{img_path.stem}"
-                zf.write(img_path, arcname=f"images/train/{stem}{img_path.suffix.lower()}")
+                zf.writestr(f"images/train/{stem}{arc_ext}", clean_bytes)
                 zf.writestr(f"labels/train/{stem}.txt", "\n".join(yolo_lines) + ("\n" if yolo_lines else ""))
                 exported_images += 1
                 total_boxes += len(yolo_lines)

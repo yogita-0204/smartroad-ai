@@ -22,6 +22,14 @@ class InspectionRecord:
     inspector_note: str = ""
     quality_json: str = "{}"
     inference_meta_json: str = "{}"
+    original_filename: str = ""
+    media_sha256: str = ""
+    corridor_id: str = ""
+    chainage: str = ""
+    inspector_name: str = ""
+    surface_condition: str = ""
+    triage_priority: str = ""
+    exif_json: str = "{}"
 
 
 @dataclass(frozen=True)
@@ -123,8 +131,12 @@ def build_inspection_rag_context(
     inspection: InspectionRecord,
     predictions: list[PredictionRecord],
     manual_observations: list[ManualObservationRecord] | None = None,
+    vlm_verification: dict | None = None,
+    heuristic_events: list | None = None,
 ) -> str:
-    """Format confirmed observations (AI-confirmed + manual additions) and notes for RAG."""
+    """Format confirmed observations, quality signals, VLM cues, and metadata for RAG."""
+    import json
+
     confirmed = [p for p in predictions if p.review_status == "confirmed"]
     uncertain = [p for p in predictions if p.review_status == "uncertain"]
     pending = [p for p in predictions if p.review_status == "pending"]
@@ -134,8 +146,30 @@ def build_inspection_rag_context(
     lines = [
         f"Inspection #{inspection.id} ({inspection.media_type}, created {inspection.created_at})",
     ]
+    field_bits: list[str] = []
+    if inspection.corridor_id.strip():
+        field_bits.append(f"Corridor/Route: {inspection.corridor_id.strip()}")
+    if inspection.chainage.strip():
+        field_bits.append(f"Chainage: {inspection.chainage.strip()}")
+    if inspection.surface_condition.strip():
+        field_bits.append(f"Surface: {inspection.surface_condition.strip()}")
+    if inspection.triage_priority.strip():
+        field_bits.append(f"Crew Triage: {inspection.triage_priority.strip()}")
+    if field_bits:
+        lines.append("Field Metadata: " + " | ".join(field_bits))
     if inspection.inspector_note.strip():
         lines.append(f"Inspector note: {inspection.inspector_note.strip()}")
+
+    try:
+        q_meta = json.loads(inspection.quality_json or "{}")
+    except json.JSONDecodeError:
+        q_meta = {}
+    if isinstance(q_meta, dict) and q_meta.get("status"):
+        q_line = f"Visual Quality Gate: {str(q_meta['status']).upper()}"
+        warns = q_meta.get("warnings") or []
+        if warns:
+            q_line += " — " + "; ".join(str(w) for w in warns[:3])
+        lines.append(q_line)
 
     confirmed_counts: dict[str, int] = {}
     for p in confirmed:
@@ -154,20 +188,36 @@ def build_inspection_rag_context(
             + ", ".join(class_summary)
             + f" ({len(confirmed)} confirmed AI box(es), {len(manual)} inspector-added box(es))."
         )
-        for p in confirmed[:20]:
+        for p in confirmed[:25]:
             cls = effective_confirmed_class(p)
             desc = CLASS_DESCRIPTIONS.get(cls, cls)
             reclass = f" [reclassified from AI {p.class_name}]" if p.corrected_class_name else ""
             ts_str = f" at {p.timestamp_sec:.2f}s" if p.timestamp_sec is not None else ""
             note_str = f" | note: {p.reviewer_note}" if p.reviewer_note.strip() else ""
             lines.append(f"  - Confirmed {cls} ({desc}){reclass}{ts_str}{note_str}")
-        for m in manual[:10]:
+        for m in manual[:15]:
             desc = CLASS_DESCRIPTIONS.get(m.class_name, m.class_name)
             ts_str = f" at {m.timestamp_sec:.2f}s" if m.timestamp_sec is not None else ""
             note_str = f" | note: {m.note}" if m.note.strip() else ""
             lines.append(f"  - Inspector-added {m.class_name} ({desc}){ts_str}{note_str}")
     else:
         lines.append("Human-confirmed damage categories: None confirmed yet.")
+
+    if heuristic_events:
+        ev_bits = [
+            f"{getattr(ev, 'class_name', '?')} ({getattr(ev, 'start_sec', 0):.1f}-{getattr(ev, 'end_sec', 0):.1f}s)"
+            for ev in heuristic_events[:8]
+        ]
+        lines.append("Advisory Tracked Video Groups: " + ", ".join(ev_bits))
+
+    if isinstance(vlm_verification, dict) and vlm_verification.get("surface_assessment"):
+        lines.append(f"VLM Surface Observation (advisory): {vlm_verification['surface_assessment']}")
+        for vr in (vlm_verification.get("per_prediction_reviews") or [])[:6]:
+            cues = ", ".join(vr.get("visual_cues") or [])
+            lines.append(
+                f"  - VLM Pred #{vr.get('prediction_id')}: {vr.get('agreement')}"
+                + (f" [{cues}]" if cues else "")
+            )
 
     if uncertain:
         lines.append(f"Uncertain observations flagged for manual verification: {len(uncertain)}")
@@ -186,8 +236,9 @@ def build_inspection_retrieval_query(
     question: str,
     predictions: list[PredictionRecord],
     manual_observations: list[ManualObservationRecord] | None = None,
+    vlm_verification: dict | None = None,
 ) -> str:
-    """Enrich a RAG retrieval query with domain terms from confirmed/active observations."""
+    """Enrich a RAG retrieval query primarily from confirmed & human-added observations."""
     manual = manual_observations or []
     confirmed = [p for p in predictions if p.review_status == "confirmed"]
     classes: set[str] = {effective_confirmed_class(p) for p in confirmed} | {
@@ -196,7 +247,15 @@ def build_inspection_retrieval_query(
     if not classes:
         active = [p for p in predictions if p.review_status != "rejected"]
         classes = {effective_confirmed_class(p) for p in active}
-    if not classes:
+    extra_cues: list[str] = []
+    if isinstance(vlm_verification, dict):
+        for vr in (vlm_verification.get("per_prediction_reviews") or [])[:4]:
+            sug = vr.get("suggested_class")
+            if sug:
+                classes.add(str(sug))
+            extra_cues.extend(str(c) for c in (vr.get("visual_cues") or [])[:2])
+    if not classes and not extra_cues:
         return question
     terms = [f"{cls} {CLASS_DESCRIPTIONS.get(cls, '')}".strip() for cls in sorted(classes)]
-    return f"{question.strip()} | pavement distress: {'; '.join(terms)}"
+    suffix = "; ".join(terms + extra_cues[:4])
+    return f"{question.strip()} | pavement distress: {suffix}"

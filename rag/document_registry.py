@@ -86,6 +86,42 @@ def register_document(
     return rec
 
 
+def register_custom_sop_pdf(
+    pdf_path: Path,
+    title: str,
+    identifier: str,
+    edition: str = "Organization-Approved Local SOP",
+    publication_date: str = "Custom",
+    license_status: str = "Local organization-supplied manual (not redistributed)",
+    paths: RagPaths | None = None,
+) -> DocumentMetadata:
+    """Register a user-supplied maintenance/IRC/DOT PDF locally into the governance registry."""
+    import re
+
+    paths = paths or RagPaths()
+    if not pdf_path.exists() or pdf_path.suffix.lower() != ".pdf":
+        raise FileNotFoundError(f"Expected a PDF file, got: {pdf_path}")
+    header = pdf_path.read_bytes()[:5]
+    if header != b"%PDF-":
+        raise ValueError("Uploaded file does not have a valid %PDF header.")
+
+    slug = re.sub(r"[^a-z0-9]+", "_", identifier.lower() or pdf_path.stem.lower()).strip("_")[:48]
+    if not slug:
+        slug = "custom_sop"
+    source_id = f"org_{slug}"
+    return register_document(
+        pdf_path=pdf_path,
+        source_id=source_id,
+        title=title.strip() or pdf_path.stem,
+        identifier=identifier.strip() or slug.upper(),
+        edition=edition,
+        publication_date=publication_date,
+        source_url="local://approved-sop",
+        license_status=license_status,
+        paths=paths,
+    )
+
+
 def download_public_fhwa_manuals(
     paths: RagPaths | None = None,
     force: bool = False,

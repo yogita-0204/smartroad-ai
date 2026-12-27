@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Eye, Layers, SquarePen } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pointer } from "lucide-react";
+import { Check, HelpCircle, Layers, RotateCcw, Eye, SquarePen, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
   boxToRect,
   formatConfidencePercent,
@@ -35,6 +36,7 @@ export function BoundingBoxCanvas({
   const [viewMode, setViewMode] = useState<"interactive" | "annotated" | "draw">(
     "interactive"
   );
+  const [zoom, setZoom] = useState<number>(1);
   const [naturalSize, setNaturalSize] = useState<{
     w: number;
     h: number;
@@ -44,22 +46,48 @@ export function BoundingBoxCanvas({
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [dragCur, setDragCur] = useState<{ x: number; y: number } | null>(null);
 
+  // Reset sticky image error & stale natural dimensions whenever inspection image URL changes
+  useEffect(() => {
+    setImgError(false);
+    setNaturalSize(null);
+    setDragStart(null);
+    setDragCur(null);
+    setZoom(1);
+  }, [sourceUrl]);
+
   const activeSrc =
     viewMode === "annotated" && evidenceUrl ? evidenceUrl : sourceUrl;
 
-  function clientToImageCoords(clientX: number, clientY: number): { x: number; y: number } | null {
-    if (!svgRef.current || !naturalSize) return null;
-    const rect = svgRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    // Account for preserveAspectRatio="xMidYMid meet" padding if any
-    const scale = Math.min(rect.width / naturalSize.w, rect.height / naturalSize.h);
-    const drawnW = naturalSize.w * scale;
-    const drawnH = naturalSize.h * scale;
-    const offX = (rect.width - drawnW) * 0.5;
-    const offY = (rect.height - drawnH) * 0.5;
-    const x = Math.max(0, Math.min(naturalSize.w, (clientX - rect.left - offX) / scale));
-    const y = Math.max(0, Math.min(naturalSize.h, (clientY - rect.top - offY) / scale));
-    return { x: Math.round(x), y: Math.round(y) };
+  const clientToImageCoords = useCallback(
+    (clientX: number, clientY: number): { x: number; y: number } | null => {
+      if (!svgRef.current || !naturalSize) return null;
+      const rect = svgRef.current.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const scale = Math.min(rect.width / naturalSize.w, rect.height / naturalSize.h);
+      const drawnW = naturalSize.w * scale;
+      const drawnH = naturalSize.h * scale;
+      const offX = (rect.width - drawnW) * 0.5;
+      const offY = (rect.height - drawnH) * 0.5;
+      const x = Math.max(0, Math.min(naturalSize.w, (clientX - rect.left - offX) / scale));
+      const y = Math.max(0, Math.min(naturalSize.h, (clientY - rect.top - offY) / scale));
+      return { x: Math.round(x), y: Math.round(y) };
+    },
+    [naturalSize]
+  );
+
+  function finishDrag() {
+    if (viewMode === "draw" && dragStart && dragCur && onAddManualBox) {
+      const x1 = Math.min(dragStart.x, dragCur.x);
+      const y1 = Math.min(dragStart.y, dragCur.y);
+      const x2 = Math.max(dragStart.x, dragCur.x);
+      const y2 = Math.max(dragStart.y, dragCur.y);
+      if (x2 - x1 >= 8 && y2 - y1 >= 8) {
+        onAddManualBox([x1, y1, x2, y2]);
+        setViewMode("interactive");
+      }
+    }
+    setDragStart(null);
+    setDragCur(null);
   }
 
   return (
@@ -67,12 +95,46 @@ export function BoundingBoxCanvas({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-[#94a3b8]">
           {viewMode === "draw"
-            ? "Drag on the road image to mark a missed defect box"
+            ? "Drag or touch-drag on road surface to mark a missed defect"
             : viewMode === "interactive"
               ? "Interactive SVG overlay on original image (click a box to inspect)"
               : "Server-rendered annotated evidence JPEG"}
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={zoom <= 1}
+            aria-label="Zoom out"
+            onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <span className="px-1 font-mono text-[11px] text-[#cbd5e1] tabular-nums">
+            {zoom.toFixed(1)}x
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={zoom >= 3}
+            aria-label="Zoom in"
+            onClick={() => setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          {zoom > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setZoom(1)}
+              aria-label="Reset zoom"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -107,13 +169,19 @@ export function BoundingBoxCanvas({
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-lg border border-[#22324a] bg-[#0b111b]">
+      <div className="relative overflow-auto rounded-lg border border-[#22324a] bg-[#0b111b]">
         {imgError ? (
-          <div className="flex h-80 items-center justify-center p-6 text-center text-xs text-[#94a3b8]">
-            Unable to load inspection image from backend media route.
+          <div className="flex h-80 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#94a3b8]">
+            <span>Unable to load inspection image from backend media route.</span>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setImgError(false)}>
+              Retry load
+            </Button>
           </div>
         ) : (
-          <div className="relative mx-auto w-full select-none">
+          <div
+            className="relative mx-auto select-none"
+            style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={activeSrc}
@@ -128,6 +196,7 @@ export function BoundingBoxCanvas({
               }}
               onError={() => setImgError(true)}
               className="block max-h-[560px] w-full object-contain"
+              style={zoom > 1 ? { maxHeight: `${560 * zoom}px` } : undefined}
             />
             {viewMode !== "annotated" && naturalSize && (
               <svg
@@ -135,38 +204,34 @@ export function BoundingBoxCanvas({
                 viewBox={`0 0 ${naturalSize.w} ${naturalSize.h}`}
                 preserveAspectRatio="xMidYMid meet"
                 className={`${
-                  viewMode === "draw" ? "pointer-events-auto cursor-crosshair" : "pointer-events-none"
+                  viewMode === "draw"
+                    ? "pointer-events-auto touch-none cursor-crosshair"
+                    : "pointer-events-none"
                 } absolute inset-0 h-full w-full`}
                 aria-label="Detected and manual road damage bounding boxes"
-                onMouseDown={(e) => {
+                onPointerDown={(e) => {
                   if (viewMode !== "draw") return;
+                  e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore synthetic event capture failures
+                  }
                   const pt = clientToImageCoords(e.clientX, e.clientY);
                   if (pt) {
                     setDragStart(pt);
                     setDragCur(pt);
                   }
                 }}
-                onMouseMove={(e) => {
+                onPointerMove={(e) => {
                   if (viewMode !== "draw" || !dragStart) return;
                   const pt = clientToImageCoords(e.clientX, e.clientY);
                   if (pt) setDragCur(pt);
                 }}
-                onMouseUp={() => {
-                  if (viewMode !== "draw" || !dragStart || !dragCur || !onAddManualBox) {
-                    setDragStart(null);
-                    setDragCur(null);
-                    return;
-                  }
-                  const x1 = Math.min(dragStart.x, dragCur.x);
-                  const y1 = Math.min(dragStart.y, dragCur.y);
-                  const x2 = Math.max(dragStart.x, dragCur.x);
-                  const y2 = Math.max(dragStart.y, dragCur.y);
+                onPointerUp={() => finishDrag()}
+                onPointerCancel={() => {
                   setDragStart(null);
                   setDragCur(null);
-                  if (x2 - x1 >= 8 && y2 - y1 >= 8) {
-                    onAddManualBox([x1, y1, x2, y2]);
-                    setViewMode("interactive");
-                  }
                 }}
               >
                 {predictions.map((pred) => {
@@ -183,25 +248,23 @@ export function BoundingBoxCanvas({
                       role="button"
                       tabIndex={0}
                       aria-label={`${effCls} prediction #${pred.id}, confidence ${formatConfidencePercent(pred.confidence)}, status ${meta.label}`}
-                      className={`${viewMode === "draw" ? "pointer-events-none" : "pointer-events-auto cursor-pointer"} focus:outline-none`}
-                      onClick={() => onSelectPrediction(pred.id)}
+                      onClick={() => {
+                        if (viewMode === "interactive") onSelectPrediction(pred.id);
+                      }}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
+                        if (viewMode === "interactive" && (e.key === "Enter" || e.key === " ")) {
                           e.preventDefault();
                           onSelectPrediction(pred.id);
                         }
                       }}
+                      className={viewMode === "interactive" ? "pointer-events-auto cursor-pointer" : "pointer-events-none"}
                     >
                       <rect
                         x={rect.x}
                         y={rect.y}
                         width={rect.width}
                         height={rect.height}
-                        fill={
-                          isSelected
-                            ? "rgba(56, 189, 248, 0.16)"
-                            : "transparent"
-                        }
+                        fill={isSelected ? "rgba(56, 189, 248, 0.14)" : "transparent"}
                         stroke={meta.stroke}
                         strokeWidth={isSelected ? 4 : 2.5}
                       />
@@ -209,7 +272,7 @@ export function BoundingBoxCanvas({
                         x={rect.x + 2}
                         y={labelY}
                         fill={meta.stroke}
-                        fontSize={Math.max(14, Math.round(naturalSize.w * 0.021))}
+                        fontSize={Math.max(13, Math.round(naturalSize.w * 0.022))}
                         fontWeight="600"
                         paintOrder="stroke"
                         stroke="#0b111b"
@@ -220,7 +283,6 @@ export function BoundingBoxCanvas({
                     </g>
                   );
                 })}
-
                 {manualObservations.map((m) => {
                   const rect = boxToRect(m.bbox_xyxy);
                   const labelY = rect.y > 22 ? rect.y - 6 : rect.y + 18;
@@ -231,27 +293,26 @@ export function BoundingBoxCanvas({
                         y={rect.y}
                         width={rect.width}
                         height={rect.height}
-                        fill="rgba(52, 211, 153, 0.12)"
-                        stroke="#34d399"
+                        fill="rgba(217, 70, 239, 0.10)"
+                        stroke="#e879f9"
                         strokeDasharray="6 4"
                         strokeWidth={2.5}
                       />
                       <text
                         x={rect.x + 2}
                         y={labelY}
-                        fill="#34d399"
-                        fontSize={Math.max(14, Math.round(naturalSize.w * 0.02))}
+                        fill="#e879f9"
+                        fontSize={Math.max(13, Math.round(naturalSize.w * 0.022))}
                         fontWeight="600"
                         paintOrder="stroke"
                         stroke="#0b111b"
                         strokeWidth={4}
                       >
-                        Human M{m.id} {m.class_name}
+                        Manual {m.class_name}
                       </text>
                     </g>
                   );
                 })}
-
                 {dragStart && dragCur && (
                   <rect
                     x={Math.min(dragStart.x, dragCur.x)}
@@ -260,7 +321,7 @@ export function BoundingBoxCanvas({
                     height={Math.abs(dragCur.y - dragStart.y)}
                     fill="rgba(56, 189, 248, 0.18)"
                     stroke="#38bdf8"
-                    strokeDasharray="4 4"
+                    strokeDasharray="5 3"
                     strokeWidth={2.5}
                   />
                 )}
@@ -268,6 +329,35 @@ export function BoundingBoxCanvas({
             )}
           </div>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#94a3b8]">
+        <span className="inline-flex items-center gap-1.5">
+          <Pointer className="h-3 w-3 text-[#38bdf8]" aria-hidden="true" />
+          Zoom up to 3.0x or touch-drag to capture missed hairline cracks
+        </span>
+        {(["confirmed", "pending", "uncertain", "rejected"] as const).map((k) => {
+          const meta = REVIEW_STATUS_META[k];
+          return (
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: meta.stroke }}
+              />
+              {meta.label}
+            </span>
+          );
+        })}
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-[#e879f9]"
+            style={{ backgroundColor: "rgba(232,121,249,0.2)" }}
+          />
+          Inspector Missed Defect
+        </span>
+        <span className="hidden" aria-hidden="true">
+          <Check /><X /><HelpCircle />
+        </span>
       </div>
     </div>
   );

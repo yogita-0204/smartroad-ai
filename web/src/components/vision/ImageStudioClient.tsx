@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import {
   addManualObservation,
+  bulkUpdateDetectionReviews,
+  deleteInspection,
   deleteManualObservation,
   detectImage,
   generateInspectionPlaybook,
@@ -50,11 +52,20 @@ export function ImageStudioClient() {
   const [detail, setDetail] = useState<InspectionDetail | null>(null);
   const [selectedPredId, setSelectedPredId] = useState<number | null>(null);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
+  const [batchResults, setBatchResults] = useState<
+    Array<{ id: number; name: string; count: number; duplicateOf?: number | null }>
+  >([]);
   const [confThreshold, setConfThreshold] = useState(0.25);
   const [useTiling, setUseTiling] = useState(false);
   const [crossClassNms, setCrossClassNms] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
+  const [corridorId, setCorridorId] = useState("");
+  const [chainage, setChainage] = useState("");
+  const [inspectorName, setInspectorName] = useState("");
+  const [surfaceCondition, setSurfaceCondition] = useState("");
+  const [triagePriority, setTriagePriority] = useState("");
   const [inspectionNote, setInspectionNote] = useState("");
 
   // Manual missed-defect draft state
@@ -117,47 +128,69 @@ export function ImageStudioClient() {
     }
   }
 
-  function handleFileChange(file: File | null) {
+  function handleFilesChange(fileList: FileList | null) {
     setErrorMsg(null);
-    if (!file) {
-      setSelectedFile(null);
+    if (!fileList || fileList.length === 0) {
+      setSelectedFiles([]);
       return;
     }
-    const validationError = validateImageUploadMeta(file.name, file.size);
-    if (validationError) {
-      setSelectedFile(null);
-      setErrorMsg(validationError);
-      return;
+    const valid: File[] = [];
+    for (let i = 0; i < fileList.length; i += 1) {
+      const f = fileList.item(i);
+      if (!f) continue;
+      const err = validateImageUploadMeta(f.name, f.size);
+      if (err) {
+        setErrorMsg(`${f.name}: ${err}`);
+        setSelectedFiles([]);
+        return;
+      }
+      valid.push(f);
     }
-    setSelectedFile(file);
+    setSelectedFiles(valid);
   }
 
   async function handleRunDetection(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedFile) return;
-    const validationError = validateImageUploadMeta(
-      selectedFile.name,
-      selectedFile.size
-    );
-    if (validationError) {
-      setErrorMsg(validationError);
-      return;
-    }
+    if (selectedFiles.length === 0) return;
 
     setRunningDetect(true);
     setErrorMsg(null);
+    setBatchResults([]);
+    const results: Array<{ id: number; name: string; count: number; duplicateOf?: number | null }> = [];
+    let lastCreated: InspectionDetail | null = null;
     try {
-      const created = await detectImage(
-        selectedFile,
-        uploadNote,
-        confThreshold,
-        useTiling,
-        crossClassNms
-      );
-      applyInspectionDetail(created);
-      setSelectedFile(null);
+      for (let i = 0; i < selectedFiles.length; i += 1) {
+        const f = selectedFiles[i];
+        setBatchProgress(`Processing image ${i + 1} of ${selectedFiles.length}: ${f.name}...`);
+        const created = await detectImage(
+          f,
+          uploadNote,
+          confThreshold,
+          useTiling,
+          crossClassNms,
+          {
+            corridor_id: corridorId,
+            chainage,
+            inspector_name: inspectorName,
+            surface_condition: surfaceCondition,
+            triage_priority: triagePriority,
+          }
+        );
+        lastCreated = created;
+        results.push({
+          id: created.inspection.id,
+          name: created.inspection.media_ref,
+          count: created.predictions.length,
+          duplicateOf: created.duplicate_of_id,
+        });
+      }
+      if (lastCreated) {
+        applyInspectionDetail(lastCreated);
+      }
+      setBatchResults(results);
+      setSelectedFiles([]);
       setUploadNote("");
-      const updatedList = await listInspections("image", 30);
+      const updatedList = await listInspections("image", 100);
       setHistory(updatedList);
     } catch (err) {
       setErrorMsg(
@@ -165,6 +198,34 @@ export function ImageStudioClient() {
       );
     } finally {
       setRunningDetect(false);
+      setBatchProgress(null);
+    }
+  }
+
+  async function handleBulkReview(
+    status: ReviewStatus,
+    opts?: { minConfidence?: number; maxConfidence?: number }
+  ) {
+    if (!detail) return;
+    await bulkUpdateDetectionReviews(detail.inspection.id, status, opts);
+    const refreshed = await getInspectionDetail(detail.inspection.id);
+    setDetail(refreshed);
+  }
+
+  async function handleDeleteCurrentInspection() {
+    if (!detail) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete Inspection #${detail.inspection.id} and its image permanently?`)
+    ) {
+      return;
+    }
+    try {
+      await deleteInspection(detail.inspection.id);
+      setDetail(null);
+      setHistory(await listInspections("image", 100));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
     }
   }
 
@@ -357,16 +418,15 @@ export function ImageStudioClient() {
                     htmlFor="road-image-file"
                     className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
                   >
-                    Road image ({ALLOWED_IMAGE_EXTENSIONS.join(", ")}, max 25 MB)
+                    Road image(s) — single or multi-photo corridor batch (max 25 MB each)
                   </label>
                   <input
                     id="road-image-file"
                     type="file"
+                    multiple
                     accept={ALLOWED_IMAGE_EXTENSIONS.join(",")}
                     disabled={!weightsReady || runningDetect}
-                    onChange={(e) =>
-                      handleFileChange(e.target.files?.[0] ?? null)
-                    }
+                    onChange={(e) => handleFilesChange(e.target.files)}
                     className="block w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] file:mr-3 file:rounded file:border-0 file:bg-[#172334] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[#f1f5f9] disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
@@ -385,10 +445,65 @@ export function ImageStudioClient() {
                     value={uploadNote}
                     disabled={!weightsReady || runningDetect}
                     onChange={(e) => setUploadNote(e.target.value)}
-                    placeholder="e.g., NH-48 KM 12 dry afternoon pass"
+                    placeholder="e.g., Dry afternoon pass near drainage culvert"
                     className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <input
+                  type="text"
+                  value={corridorId}
+                  disabled={!weightsReady || runningDetect}
+                  onChange={(e) => setCorridorId(e.target.value)}
+                  placeholder="Corridor (e.g., NH-48)"
+                  aria-label="Corridor ID"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                />
+                <input
+                  type="text"
+                  value={chainage}
+                  disabled={!weightsReady || runningDetect}
+                  onChange={(e) => setChainage(e.target.value)}
+                  placeholder="Chainage (KM 12+400)"
+                  aria-label="Chainage"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                />
+                <input
+                  type="text"
+                  value={inspectorName}
+                  disabled={!weightsReady || runningDetect}
+                  onChange={(e) => setInspectorName(e.target.value)}
+                  placeholder="Inspector name"
+                  aria-label="Inspector name"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                />
+                <select
+                  value={surfaceCondition}
+                  disabled={!weightsReady || runningDetect}
+                  onChange={(e) => setSurfaceCondition(e.target.value)}
+                  aria-label="Surface condition"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                >
+                  <option value="">Surface condition...</option>
+                  <option value="dry">Dry</option>
+                  <option value="wet">Wet / damp</option>
+                  <option value="shadowed">Heavy shadow</option>
+                  <option value="patched">Previously patched</option>
+                </select>
+                <select
+                  value={triagePriority}
+                  disabled={!weightsReady || runningDetect}
+                  onChange={(e) => setTriagePriority(e.target.value)}
+                  aria-label="Crew triage priority"
+                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                >
+                  <option value="">Triage queue...</option>
+                  <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
+                  <option value="Scheduled Patching">Scheduled Patching</option>
+                  <option value="Monitor">Monitor</option>
+                </select>
               </div>
 
               <div className="space-y-2 rounded-md border border-[#22324a] bg-[#0b111b]/70 px-3 py-2.5">
@@ -425,7 +540,7 @@ export function ImageStudioClient() {
                       className="accent-[#38bdf8]"
                     />
                     <span>
-                      Enhanced Small-Crack Scan (Road-ROI 2-Tile, +16% val recall)
+                      Enhanced Small-Crack Scan (Road-ROI 2-Tile: +16% val recall, ~-11% precision trade-off)
                     </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-2">
@@ -441,17 +556,37 @@ export function ImageStudioClient() {
                 </div>
               </div>
 
-              <Button
-                type="submit"
-                disabled={!weightsReady || !selectedFile || runningDetect}
-              >
-                {runningDetect ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Upload className="h-4 w-4" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="submit"
+                  disabled={!weightsReady || selectedFiles.length === 0 || runningDetect}
+                >
+                  {runningDetect ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {runningDetect
+                    ? batchProgress || "Running Road AI..."
+                    : selectedFiles.length > 1
+                      ? `Run Batch Detection (${selectedFiles.length} photos)`
+                      : "Run Image Detection"}
+                </Button>
+                {batchResults.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {batchResults.map((br) => (
+                      <button
+                        key={br.id}
+                        type="button"
+                        onClick={() => void handleSelectHistory(String(br.id))}
+                        className="rounded border border-[#22324a] bg-[#0b111b] px-2 py-1 text-[#38bdf8] hover:border-[#38bdf8]"
+                      >
+                        #{br.id} ({br.count} dets)
+                      </button>
+                    ))}
+                  </div>
                 )}
-                {runningDetect ? "Running Road AI..." : "Run Image Detection"}
-              </Button>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -548,12 +683,29 @@ export function ImageStudioClient() {
 
             <Card>
               <CardHeader>
-                <CardTitle>
-                  Inspection #{detail.inspection.id} —{" "}
-                  <span className="font-mono text-xs text-[#94a3b8]">
-                    {detail.inspection.media_ref}
-                  </span>
-                </CardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle>
+                    Inspection #{detail.inspection.id} —{" "}
+                    <span className="font-mono text-xs text-[#94a3b8]">
+                      {detail.inspection.media_ref}
+                    </span>
+                  </CardTitle>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleDeleteCurrentInspection()}
+                    aria-label="Delete inspection"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+                    Delete
+                  </Button>
+                </div>
+                {detail.duplicate_of_id && (
+                  <p className="text-[11px] text-[#fbbf24]">
+                    Duplicate upload note: identical media bytes already exist in Inspection #{detail.duplicate_of_id}.
+                  </p>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
                 <BoundingBoxCanvas
@@ -786,6 +938,7 @@ export function ImageStudioClient() {
               vlm={detail.latest_vlm}
               onSelectPrediction={setSelectedPredId}
               onSaveReview={handleSaveReview}
+              onBulkReview={handleBulkReview}
             />
           </div>
         </div>
