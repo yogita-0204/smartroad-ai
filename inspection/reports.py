@@ -89,10 +89,18 @@ def export_inspection_csv(
     predictions: list[PredictionRecord],
     output_path: Path,
     manual_observations: list[ManualObservationRecord] | None = None,
+    work_plan: dict | None = None,
 ) -> Path:
-    """Export one persisted inspection and its AI-vs-human review rows cleanly with CWE-1236 safety."""
+    """Export one persisted inspection, municipal triage/budget fields, and AI-vs-human review rows cleanly."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     manual = manual_observations or []
+    wp = work_plan or {}
+    wp_triage = str(wp.get("triage_label") or "")
+    wp_cost = (
+        f"{wp.get('currency', 'INR')} {wp['estimated_cost']}"
+        if wp.get("estimated_cost") is not None
+        else ""
+    )
 
     with output_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
@@ -106,6 +114,11 @@ def export_inspection_csv(
                 "chainage",
                 "triage_priority",
                 "surface_condition",
+                "repair_status",
+                "resolved_at",
+                "resolution_note",
+                "work_plan_triage",
+                "work_plan_est_cost",
                 "file_path",
                 "inspection_created_at",
                 "inspector_note",
@@ -136,6 +149,11 @@ def export_inspection_csv(
             _safe_csv_cell(inspection.chainage),
             _safe_csv_cell(inspection.triage_priority),
             _safe_csv_cell(inspection.surface_condition),
+            _safe_csv_cell(inspection.repair_status or "open"),
+            inspection.resolved_at or "",
+            _safe_csv_cell(inspection.resolution_note),
+            _safe_csv_cell(wp_triage),
+            _safe_csv_cell(wp_cost),
             _safe_csv_cell(inspection.file_path),
             inspection.created_at,
             _safe_csv_cell(inspection.inspector_note),
@@ -209,8 +227,9 @@ def export_inspection_json(
     manual_observations: list[ManualObservationRecord] | None = None,
     vlm_verification: dict | None = None,
     heuristic_events: list | None = None,
+    work_plan: dict | None = None,
 ) -> Path:
-    """Export machine-readable worklist JSON / approximate camera-EXIF GeoJSON feature."""
+    """Export machine-readable worklist JSON / approximate camera-EXIF & municipal lifecycle."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     manual = manual_observations or []
     try:
@@ -221,6 +240,14 @@ def export_inspection_json(
         q_meta = json.loads(inspection.quality_json or "{}")
     except json.JSONDecodeError:
         q_meta = {}
+    try:
+        after_dets = json.loads(inspection.after_detections_json or "[]")
+    except json.JSONDecodeError:
+        after_dets = []
+    try:
+        after_q = json.loads(inspection.after_quality_json or "{}")
+    except json.JSONDecodeError:
+        after_q = {}
 
     confirmed_items = [
         {
@@ -267,8 +294,17 @@ def export_inspection_json(
             "surface_condition": inspection.surface_condition,
             "triage_priority": inspection.triage_priority,
             "inspector_note": inspection.inspector_note,
+            "repair_status": inspection.repair_status or "open",
+            "resolved_at": inspection.resolved_at,
+            "resolution_note": inspection.resolution_note,
+            "has_after_image": bool(inspection.after_image_path),
             "quality": q_meta,
             "camera_exif_metadata": exif_meta,
+        },
+        "work_plan": work_plan or {},
+        "after_repair_verification": {
+            "after_quality": after_q,
+            "after_detections": after_dets,
         },
         "confirmed_worklist_items": confirmed_items,
         "summary_counts": {
@@ -355,6 +391,7 @@ def export_inspection_pdf(
     vlm_verification: dict | None = None,
     heuristic_events: list | None = None,
     storage_root: Path | None = None,
+    work_plan: dict | None = None,
 ) -> Path:
     """Export structured visual PDF report with UTF-8 font support, confirmed-first evidence, and pagination."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -415,7 +452,11 @@ def export_inspection_pdf(
     write_line("1. Inspection Summary & Field Provenance", fontsize=12, bold=True)
     disp_name = inspection.original_filename or Path(inspection.file_path).name
     write_line(f"Inspection ID: {inspection.id} | Media type: {inspection.media_type} | File: {disp_name}")
-    write_line(f"Created (UTC): {inspection.created_at}")
+    write_line(f"Created (UTC): {inspection.created_at} | Repair Status: {(inspection.repair_status or 'open').upper()}")
+    if inspection.resolved_at:
+        write_line(f"Resolved (UTC): {inspection.resolved_at}")
+    if inspection.resolution_note.strip():
+        write_wrapped(f"Resolution Note: {inspection.resolution_note.strip()}")
 
     meta_fields = [
         ("Corridor/Route", inspection.corridor_id),
@@ -478,6 +519,30 @@ def export_inspection_pdf(
         write_wrapped(f"Inspector note: {inspection.inspector_note.strip()}")
     y += 6
 
+    if work_plan:
+        write_line("1b. Municipal Operational Work Plan (Advisory)", fontsize=12, bold=True)
+        write_wrapped(
+            f"Operational Triage: {work_plan.get('triage_label', '—')} — {work_plan.get('triage_reason', '')}"
+        )
+        if work_plan.get("rates_configured"):
+            budget_bits = [
+                f"Est. Budget: {work_plan.get('currency', 'INR')} {work_plan.get('estimated_cost', 0)}"
+            ]
+            if work_plan.get("estimated_hours") is not None:
+                budget_bits.append(f"Est. Field Time: {work_plan['estimated_hours']} hrs")
+            if work_plan.get("recommended_crew_size") is not None:
+                budget_bits.append(f"Crew Size: {work_plan['recommended_crew_size']} workers")
+            write_wrapped(
+                f"Agency SoR ({work_plan.get('agency_name') or 'Saved Rate-Card'}): " + " | ".join(budget_bits)
+            )
+        for act in (work_plan.get("repair_actions") or []):
+            write_wrapped(
+                f"  - {act.get('title')} x {act.get('count')} [{act.get('urgency')}]: {act.get('method')} "
+                f"(Ref: {act.get('manual_ref')})",
+                fontsize=9,
+            )
+        y += 6
+
     # Verified vs Raw AI summary table
     write_line("2. Distress Summary (Human-Confirmed Worklist vs Raw AI)", fontsize=12, bold=True)
     for cls_name in RDD_CLASS_MAP:
@@ -521,6 +586,24 @@ def export_inspection_pdf(
         fallback_ev = storage_root / "uploads" / "evidence" / f"{stem}_pred.jpg"
         if fallback_ev.is_file():
             ev_files.append(("Annotated Evidence Image", fallback_ev))
+
+    if inspection.after_evidence_path or inspection.after_image_path:
+        after_ev_file = _resolve_evidence_file(
+            inspection.after_evidence_path or inspection.after_image_path,
+            storage_root,
+        )
+        if after_ev_file is not None:
+            try:
+                after_dets = json.loads(inspection.after_detections_json or "[]")
+            except json.JSONDecodeError:
+                after_dets = []
+            active_after = [d for d in after_dets if d.get("status") != "false_positive"]
+            ev_files.append(
+                (
+                    f"After-Repair Verification ({len(active_after)} active detection(s), status={(inspection.repair_status or 'open').upper()})",
+                    after_ev_file,
+                )
+            )
 
     if ev_files:
         write_line("3. Visual Evidence", fontsize=12, bold=True)

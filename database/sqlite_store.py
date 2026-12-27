@@ -17,6 +17,7 @@ from PIL import Image, ImageOps
 from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP, REPO_ROOT
 from computer_vision.detector import Detection
 from inspection.models import (
+    DEFAULT_RATE_CARD,
     VALID_MEDIA_TYPES,
     GuidanceRecord,
     InspectionRecord,
@@ -25,6 +26,7 @@ from inspection.models import (
     effective_confirmed_class,
     utc_now_iso,
     validate_damage_class,
+    validate_repair_status,
     validate_review_status,
 )
 
@@ -114,6 +116,12 @@ CREATE TABLE IF NOT EXISTS vlm_verifications (
     FOREIGN KEY (inspection_id) REFERENCES inspections(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS municipal_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_predictions_inspection ON predictions(inspection_id);
 CREATE INDEX IF NOT EXISTS idx_predictions_class ON predictions(class_name);
 CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);
@@ -133,6 +141,13 @@ _MIGRATION_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("inspections", "surface_condition", "TEXT NOT NULL DEFAULT ''"),
     ("inspections", "triage_priority", "TEXT NOT NULL DEFAULT ''"),
     ("inspections", "exif_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("inspections", "repair_status", "TEXT NOT NULL DEFAULT 'open'"),
+    ("inspections", "resolved_at", "TEXT"),
+    ("inspections", "resolution_note", "TEXT NOT NULL DEFAULT ''"),
+    ("inspections", "after_image_path", "TEXT"),
+    ("inspections", "after_evidence_path", "TEXT"),
+    ("inspections", "after_quality_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("inspections", "after_detections_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("predictions", "track_id", "INTEGER"),
     ("predictions", "calibrated_precision", "REAL"),
     ("predictions", "reliability_tier", "TEXT"),
@@ -292,7 +307,12 @@ class InspectionStore:
                 SELECT id, media_type, file_path, created_at, inspector_note,
                        quality_json, inference_meta_json,
                        original_filename, media_sha256, corridor_id, chainage,
-                       inspector_name, surface_condition, triage_priority, exif_json
+                       inspector_name, surface_condition, triage_priority, exif_json,
+                       COALESCE(repair_status, 'open') AS repair_status,
+                       resolved_at, COALESCE(resolution_note, '') AS resolution_note,
+                       after_image_path, after_evidence_path,
+                       COALESCE(after_quality_json, '{}') AS after_quality_json,
+                       COALESCE(after_detections_json, '[]') AS after_detections_json
                 FROM inspections
                 ORDER BY id DESC
                 LIMIT ?
@@ -316,6 +336,13 @@ class InspectionStore:
                 surface_condition=str(r["surface_condition"] or ""),
                 triage_priority=str(r["triage_priority"] or ""),
                 exif_json=str(r["exif_json"] or "{}"),
+                repair_status=str(r["repair_status"] or "open"),
+                resolved_at=str(r["resolved_at"]) if r["resolved_at"] else None,
+                resolution_note=str(r["resolution_note"] or ""),
+                after_image_path=str(r["after_image_path"]) if r["after_image_path"] else None,
+                after_evidence_path=str(r["after_evidence_path"]) if r["after_evidence_path"] else None,
+                after_quality_json=str(r["after_quality_json"] or "{}"),
+                after_detections_json=str(r["after_detections_json"] or "[]"),
             )
             for r in rows
         ]
@@ -340,7 +367,12 @@ class InspectionStore:
                 SELECT id, media_type, file_path, created_at, inspector_note,
                        quality_json, inference_meta_json,
                        original_filename, media_sha256, corridor_id, chainage,
-                       inspector_name, surface_condition, triage_priority, exif_json
+                       inspector_name, surface_condition, triage_priority, exif_json,
+                       COALESCE(repair_status, 'open') AS repair_status,
+                       resolved_at, COALESCE(resolution_note, '') AS resolution_note,
+                       after_image_path, after_evidence_path,
+                       COALESCE(after_quality_json, '{}') AS after_quality_json,
+                       COALESCE(after_detections_json, '[]') AS after_detections_json
                 FROM inspections
                 WHERE id = ?
                 """,
@@ -396,6 +428,13 @@ class InspectionStore:
             surface_condition=str(row["surface_condition"] or ""),
             triage_priority=str(row["triage_priority"] or ""),
             exif_json=str(row["exif_json"] or "{}"),
+            repair_status=str(row["repair_status"] or "open"),
+            resolved_at=str(row["resolved_at"]) if row["resolved_at"] else None,
+            resolution_note=str(row["resolution_note"] or ""),
+            after_image_path=str(row["after_image_path"]) if row["after_image_path"] else None,
+            after_evidence_path=str(row["after_evidence_path"]) if row["after_evidence_path"] else None,
+            after_quality_json=str(row["after_quality_json"] or "{}"),
+            after_detections_json=str(row["after_detections_json"] or "[]"),
         )
         preds = [
             PredictionRecord(
@@ -639,20 +678,28 @@ class InspectionStore:
         min_confidence: float | None = None,
         max_confidence: float | None = None,
         only_pending: bool = True,
+        prediction_ids: list[int] | None = None,
     ) -> int:
-        """Bulk-update review statuses for predictions matching optional confidence bounds."""
+        """Bulk-update review statuses for matching or explicitly selected prediction IDs."""
         clean_status = validate_review_status(status)
         now = utc_now_iso()
         clauses = ["p.inspection_id = ?"]
         params: list[object] = [inspection_id]
-        if only_pending:
-            clauses.append("COALESCE(r.status, 'pending') = 'pending'")
-        if min_confidence is not None:
-            clauses.append("p.confidence >= ?")
-            params.append(float(min_confidence))
-        if max_confidence is not None:
-            clauses.append("p.confidence <= ?")
-            params.append(float(max_confidence))
+        if prediction_ids is not None:
+            if not prediction_ids:
+                return 0
+            placeholders = ",".join("?" for _ in prediction_ids)
+            clauses.append(f"p.id IN ({placeholders})")
+            params.extend(int(pid) for pid in prediction_ids)
+        else:
+            if only_pending:
+                clauses.append("COALESCE(r.status, 'pending') = 'pending'")
+            if min_confidence is not None:
+                clauses.append("p.confidence >= ?")
+                params.append(float(min_confidence))
+            if max_confidence is not None:
+                clauses.append("p.confidence <= ?")
+                params.append(float(max_confidence))
 
         with self._connect() as conn:
             rows = conn.execute(
@@ -684,11 +731,143 @@ class InspectionStore:
                 updated += 1
         return updated
 
+    def get_rate_card(self) -> dict:
+        """Return saved agency SoR rate-card inputs (defaults to 0 when unconfigured)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value_json, updated_at FROM municipal_settings WHERE key = 'rate_card'"
+            ).fetchone()
+        if row is None:
+            return {**DEFAULT_RATE_CARD, "updated_at": None}
+        try:
+            saved = json.loads(str(row["value_json"] or "{}"))
+            merged = {**DEFAULT_RATE_CARD, **(saved if isinstance(saved, dict) else {})}
+        except json.JSONDecodeError:
+            merged = dict(DEFAULT_RATE_CARD)
+        merged["updated_at"] = str(row["updated_at"])
+        return merged
+
+    def save_rate_card(self, payload: dict) -> dict:
+        """Persist editable agency Schedule-of-Rates template in SQLite."""
+        now = utc_now_iso()
+        clean = {
+            "currency": str(payload.get("currency") or "INR").strip()[:12] or "INR",
+            "agency_name": str(payload.get("agency_name") or "").strip()[:120],
+            "cost_per_pothole": max(0.0, float(payload.get("cost_per_pothole") or 0.0)),
+            "cost_per_alligator_patch": max(0.0, float(payload.get("cost_per_alligator_patch") or 0.0)),
+            "cost_per_linear_crack": max(0.0, float(payload.get("cost_per_linear_crack") or 0.0)),
+            "minutes_per_pothole": max(0.0, float(payload.get("minutes_per_pothole") or 0.0)),
+            "minutes_per_alligator_patch": max(0.0, float(payload.get("minutes_per_alligator_patch") or 0.0)),
+            "minutes_per_linear_crack": max(0.0, float(payload.get("minutes_per_linear_crack") or 0.0)),
+            "crew_size_pothole": max(0, int(payload.get("crew_size_pothole") or 0)),
+            "crew_size_structural": max(0, int(payload.get("crew_size_structural") or 0)),
+        }
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO municipal_settings (key, value_json, updated_at)
+                VALUES ('rate_card', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value_json = excluded.value_json,
+                    updated_at = excluded.updated_at
+                """,
+                (json.dumps(clean), now),
+            )
+        return {**clean, "updated_at": now}
+
+    def record_after_repair_verification(
+        self,
+        inspection_id: int,
+        after_image_path: str,
+        after_evidence_path: str | None,
+        quality_meta: dict,
+        after_detections: list[dict],
+        resolution_note: str = "",
+        mark_resolved: bool = True,
+    ) -> bool:
+        """Persist After-Repair verification evidence & optionally resolve the inspection."""
+        repair_status = validate_repair_status("resolved" if mark_resolved else "open")
+        resolved_at = utc_now_iso() if mark_resolved else None
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE inspections
+                SET repair_status = ?,
+                    resolved_at = ?,
+                    resolution_note = ?,
+                    after_image_path = ?,
+                    after_evidence_path = ?,
+                    after_quality_json = ?,
+                    after_detections_json = ?
+                WHERE id = ?
+                """,
+                (
+                    repair_status,
+                    resolved_at,
+                    resolution_note.strip(),
+                    after_image_path,
+                    after_evidence_path,
+                    json.dumps(quality_meta or {}),
+                    json.dumps(after_detections or []),
+                    inspection_id,
+                ),
+            )
+            return cur.rowcount > 0
+
+    def reopen_inspection(self, inspection_id: int, note: str = "") -> bool:
+        """Reopen a previously resolved inspection back to active repair queue."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE inspections
+                SET repair_status = 'open',
+                    resolved_at = NULL,
+                    resolution_note = CASE WHEN ? != '' THEN ? ELSE resolution_note END
+                WHERE id = ?
+                """,
+                (note.strip(), note.strip(), inspection_id),
+            )
+            return cur.rowcount > 0
+
+    def update_after_detection_status(
+        self,
+        inspection_id: int,
+        det_index: int,
+        status: str,
+    ) -> list[dict] | None:
+        """Allow human reviewer to mark an After-Repair detection as false_positive or confirmed."""
+        clean_st = status.strip().lower()
+        if clean_st not in ("confirmed", "false_positive", "pending"):
+            raise ValueError(f"Invalid after-detection status '{status}'.")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT after_detections_json FROM inspections WHERE id = ?",
+                (inspection_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            try:
+                items = json.loads(str(row["after_detections_json"] or "[]"))
+            except json.JSONDecodeError:
+                items = []
+            if not isinstance(items, list) or det_index < 0 or det_index >= len(items):
+                raise IndexError("After-repair detection index out of range.")
+            if isinstance(items[det_index], dict):
+                items[det_index]["status"] = clean_st
+            conn.execute(
+                "UPDATE inspections SET after_detections_json = ? WHERE id = ?",
+                (json.dumps(items), inspection_id),
+            )
+            return items
+
     def delete_inspection(self, inspection_id: int) -> dict | None:
         """Delete an inspection (cascading predictions, reviews, manual & VLM rows) and return media refs."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT file_path, inference_meta_json FROM inspections WHERE id = ?",
+                """
+                SELECT file_path, inference_meta_json, after_image_path, after_evidence_path
+                FROM inspections WHERE id = ?
+                """,
                 (inspection_id,),
             ).fetchone()
             if row is None:
@@ -706,6 +885,8 @@ class InspectionStore:
             "file_path": str(row["file_path"]),
             "evidence_paths": [str(r["evidence_path"]) for r in ev_rows if r["evidence_path"]],
             "browser_preview_path": inf_meta.get("browser_preview_path"),
+            "after_image_path": str(row["after_image_path"]) if row["after_image_path"] else None,
+            "after_evidence_path": str(row["after_evidence_path"]) if row["after_evidence_path"] else None,
         }
 
     def save_vlm_verification(
@@ -787,6 +968,16 @@ class InspectionStore:
         """Compute aggregate inspections, raw-vs-confirmed breakdown, and HITL agreement metrics."""
         with self._connect() as conn:
             total_insp = int(conn.execute("SELECT COUNT(*) FROM inspections").fetchone()[0])
+            open_repairs = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'open'"
+                ).fetchone()[0]
+            )
+            resolved_repairs = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'resolved'"
+                ).fetchone()[0]
+            )
             total_pred = int(conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0])
             total_guid = int(conn.execute("SELECT COUNT(*) FROM guidance_history").fetchone()[0])
             manual_count = int(conn.execute("SELECT COUNT(*) FROM manual_observations").fetchone()[0])
@@ -870,9 +1061,10 @@ class InspectionStore:
                 SELECT
                     i.id, i.media_type, i.file_path, i.original_filename,
                     i.corridor_id, i.triage_priority, i.created_at, i.inspector_note,
+                    COALESCE(i.repair_status, 'open') AS repair_status,
                     COUNT(p.id) AS prediction_count,
-                    SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
-                    SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count
+                    SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
+                    SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count
                 FROM inspections i
                 LEFT JOIN predictions p ON p.inspection_id = i.id
                 LEFT JOIN reviews r ON r.prediction_id = p.id
@@ -885,6 +1077,8 @@ class InspectionStore:
 
         return {
             "total_inspections": total_insp,
+            "open_repair_count": open_repairs,
+            "resolved_repair_count": resolved_repairs,
             "total_detections": total_pred,
             "total_guidance_queries": total_guid,
             "manual_observation_count": manual_count,
@@ -899,6 +1093,7 @@ class InspectionStore:
                     "media_ref": str(r["original_filename"] or Path(str(r["file_path"])).name),
                     "corridor_id": str(r["corridor_id"] or ""),
                     "triage_priority": str(r["triage_priority"] or ""),
+                    "repair_status": str(r["repair_status"] or "open"),
                     "created_at": str(r["created_at"]),
                     "inspector_note": str(r["inspector_note"]),
                     "prediction_count": int(r["prediction_count"]),
@@ -966,18 +1161,22 @@ class InspectionStore:
         media_type: str | None = None,
         damage_class: str | None = None,
         review_status: str | None = None,
+        repair_status: str | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict]:
-        """Search and filter inspections with normalized #ID matching, escaped LIKE, and active/manual classes."""
+        """Search and filter inspections with normalized #ID matching, escaped LIKE, and repair lifecycle."""
         where_clauses: list[str] = []
         params: list[object] = []
 
         if media_type is not None:
             where_clauses.append("i.media_type = ?")
             params.append(media_type)
+        if repair_status is not None:
+            where_clauses.append("COALESCE(i.repair_status, 'open') = ?")
+            params.append(repair_status)
         if date_from:
             where_clauses.append("substr(i.created_at, 1, 10) >= ?")
             params.append(date_from)
@@ -1000,6 +1199,7 @@ class InspectionStore:
                     OR i.corridor_id LIKE ? ESCAPE '\\'
                     OR i.chainage LIKE ? ESCAPE '\\'
                     OR i.inspector_name LIKE ? ESCAPE '\\'
+                    OR COALESCE(i.resolution_note, '') LIKE ? ESCAPE '\\'
                     OR EXISTS (
                         SELECT 1 FROM predictions px
                         LEFT JOIN reviews rx ON rx.prediction_id = px.id
@@ -1011,7 +1211,7 @@ class InspectionStore:
                     )
                 )"""
             )
-            params.extend([id_term, term, term, term, term, term, term, term, term])
+            params.extend([id_term, term, term, term, term, term, term, term, term, term])
         if damage_class:
             where_clauses.append(
                 """
@@ -1045,12 +1245,14 @@ class InspectionStore:
             SELECT
                 i.id, i.media_type, i.file_path, i.original_filename,
                 i.corridor_id, i.chainage, i.triage_priority,
+                COALESCE(i.repair_status, 'open') AS repair_status,
+                i.resolved_at,
                 i.created_at, i.inspector_note,
                 COUNT(p.id) AS prediction_count,
-                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
-                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'rejected' THEN 1 ELSE 0 END) AS rejected_count,
-                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'uncertain' THEN 1 ELSE 0 END) AS uncertain_count,
-                SUM(CASE WHEN COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+                SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
+                SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'rejected' THEN 1 ELSE 0 END) AS rejected_count,
+                SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'uncertain' THEN 1 ELSE 0 END) AS uncertain_count,
+                SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(r.status, 'pending') = 'pending' THEN 1 ELSE 0 END) AS pending_count,
                 GROUP_CONCAT(DISTINCT CASE
                     WHEN COALESCE(r.status, 'pending') != 'rejected'
                     THEN COALESCE(r.corrected_class_name, p.class_name)
@@ -1084,6 +1286,8 @@ class InspectionStore:
                     "corridor_id": str(r["corridor_id"] or ""),
                     "chainage": str(r["chainage"] or ""),
                     "triage_priority": str(r["triage_priority"] or ""),
+                    "repair_status": str(r["repair_status"] or "open"),
+                    "resolved_at": str(r["resolved_at"]) if r["resolved_at"] else None,
                     "created_at": str(r["created_at"]),
                     "inspector_note": str(r["inspector_note"]),
                     "prediction_count": int(r["prediction_count"]),
@@ -1179,7 +1383,7 @@ class InspectionStore:
                 manifest_items.append(
                     {
                         "inspection_id": insp.id,
-                        "image": f"images/train/{stem}{img_path.suffix.lower()}",
+                        "image": f"images/train/{stem}{arc_ext}",
                         "boxes": len(yolo_lines),
                         "reclassified": sum(1 for p in confirmed_preds if p.corrected_class_name),
                         "rejected_fp": len(rejected_preds),
@@ -1192,6 +1396,7 @@ class InspectionStore:
                     "path": ".",
                     "train": "images/train",
                     "val": "images/train",
+                    "note": "HITL delta batch only — merge into training set and evaluate on your held-out val split.",
                     "names": {idx: label for label, idx in RDD_CLASS_MAP.items()},
                     "class_descriptions": CLASS_DESCRIPTIONS,
                 },

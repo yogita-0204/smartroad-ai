@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, BookOpenCheck, Loader2, Save, Sparkles, Upload, Video } from "lucide-react";
+import { AlertTriangle, BookOpenCheck, Loader2, Save, Sparkles, Trash2, Upload, Video } from "lucide-react";
 import {
+  bulkUpdateDetectionReviews,
+  deleteInspection,
   detectVideo,
   generateInspectionPlaybook,
   getEvidenceMediaUrl,
@@ -33,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
 import { DetectionReviewPanel } from "@/components/vision/DetectionReviewPanel";
+import { MunicipalWorkPlanCard } from "@/components/inspections/MunicipalWorkPlanCard";
 import { SyncedVideoPlayer } from "@/components/vision/SyncedVideoPlayer";
 import { VideoTimeline } from "@/components/vision/VideoTimeline";
 
@@ -49,6 +52,11 @@ export function VideoWorkspaceClient() {
   const [sampleInterval, setSampleInterval] = useState(0.5);
   const [confThreshold, setConfThreshold] = useState(0.25);
   const [uploadNote, setUploadNote] = useState("");
+  const [corridorId, setCorridorId] = useState("");
+  const [chainage, setChainage] = useState("");
+  const [inspectorName, setInspectorName] = useState("");
+  const [surfaceCondition, setSurfaceCondition] = useState("");
+  const [triagePriority, setTriagePriority] = useState("");
   const [inspectionNote, setInspectionNote] = useState("");
 
   const [loadingInit, setLoadingInit] = useState(true);
@@ -155,7 +163,14 @@ export function VideoWorkspaceClient() {
         selectedFile,
         sampleInterval,
         uploadNote,
-        confThreshold
+        confThreshold,
+        {
+          corridor_id: corridorId,
+          chainage,
+          inspector_name: inspectorName,
+          surface_condition: surfaceCondition,
+          triage_priority: triagePriority,
+        }
       );
       applyDetail(res.detail, res.metrics, res.heuristic_events);
       setSelectedFile(null);
@@ -191,14 +206,32 @@ export function VideoWorkspaceClient() {
 
   async function handleBulkReview(
     status: ReviewStatus,
-    opts?: { minConfidence?: number; maxConfidence?: number }
+    opts?: { minConfidence?: number; maxConfidence?: number; predictionIds?: number[] }
   ) {
     if (!detail) return;
-    const { bulkUpdateDetectionReviews } = await import("@/lib/api");
     await bulkUpdateDetectionReviews(detail.inspection.id, status, opts);
     const refreshed = await getInspectionDetail(detail.inspection.id);
     setDetail(refreshed);
     if (refreshed.heuristic_events) setEvents(refreshed.heuristic_events);
+  }
+
+  async function handleDeleteCurrent() {
+    if (!detail) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete Video Inspection #${detail.inspection.id} permanently?`)
+    ) {
+      return;
+    }
+    try {
+      await deleteInspection(detail.inspection.id);
+      setDetail(null);
+      setMetrics(null);
+      setEvents([]);
+      setHistory(await listInspections("video", 30));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
+    }
   }
 
   async function handleRunVlm() {
@@ -382,6 +415,70 @@ export function VideoWorkspaceClient() {
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <input
+                  id="vid-corridor-id"
+                  name="corridor_id"
+                  type="text"
+                  value={corridorId}
+                  disabled={!weightsReady || processing}
+                  onChange={(e) => setCorridorId(e.target.value)}
+                  placeholder="Corridor (e.g., NH-48)"
+                  aria-label="Corridor ID"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                />
+                <input
+                  id="vid-chainage"
+                  name="chainage"
+                  type="text"
+                  value={chainage}
+                  disabled={!weightsReady || processing}
+                  onChange={(e) => setChainage(e.target.value)}
+                  placeholder="Chainage (KM 12+400)"
+                  aria-label="Chainage"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                />
+                <input
+                  id="vid-inspector-name"
+                  name="inspector_name"
+                  type="text"
+                  value={inspectorName}
+                  disabled={!weightsReady || processing}
+                  onChange={(e) => setInspectorName(e.target.value)}
+                  placeholder="Inspector name"
+                  aria-label="Inspector name"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                />
+                <select
+                  id="vid-surface-condition"
+                  name="surface_condition"
+                  value={surfaceCondition}
+                  disabled={!weightsReady || processing}
+                  onChange={(e) => setSurfaceCondition(e.target.value)}
+                  aria-label="Surface condition"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                >
+                  <option value="">Surface condition...</option>
+                  <option value="dry">Dry</option>
+                  <option value="wet">Wet / damp</option>
+                  <option value="shadowed">Heavy shadow</option>
+                  <option value="patched">Previously patched</option>
+                </select>
+                <select
+                  id="vid-triage-priority"
+                  name="triage_priority"
+                  value={triagePriority}
+                  disabled={!weightsReady || processing}
+                  onChange={(e) => setTriagePriority(e.target.value)}
+                  aria-label="Crew triage priority"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] sm:col-span-2 lg:col-span-2"
+                >
+                  <option value="">Triage queue...</option>
+                  <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
+                  <option value="Scheduled Patching">Scheduled Patching</option>
+                  <option value="Monitor">Monitor</option>
+                </select>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[#22324a] bg-[#0b111b]/70 px-3 py-2">
                 <label
                   htmlFor="video-conf-threshold"
@@ -491,19 +588,31 @@ export function VideoWorkspaceClient() {
                   <CardTitle>
                     Video Player — Inspection #{detail.inspection.id}
                   </CardTitle>
-                  {detail.quality?.status && (
-                    <Badge
-                      variant={
-                        detail.quality.status === "good"
-                          ? "success"
-                          : detail.quality.status === "caution"
-                            ? "warning"
-                            : "danger"
-                      }
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detail.quality?.status && (
+                      <Badge
+                        variant={
+                          detail.quality.status === "good"
+                            ? "success"
+                            : detail.quality.status === "caution"
+                              ? "warning"
+                              : "danger"
+                        }
+                      >
+                        Quality: {String(detail.quality.status).toUpperCase()}
+                      </Badge>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleDeleteCurrent()}
+                      aria-label="Delete inspection"
                     >
-                      Quality: {String(detail.quality.status).toUpperCase()}
-                    </Badge>
-                  )}
+                      <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -656,6 +765,15 @@ export function VideoWorkspaceClient() {
               onBulkReview={handleBulkReview}
             />
           </div>
+
+          {detail.work_plan && (
+            <div className="xl:col-span-12">
+              <MunicipalWorkPlanCard
+                detail={detail}
+                onUpdated={(next) => applyDetail(next, next.inference_meta?.video_metrics ?? metrics, next.heuristic_events ?? events)}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <Card>

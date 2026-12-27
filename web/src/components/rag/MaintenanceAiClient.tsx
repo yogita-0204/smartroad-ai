@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   BookOpenCheck,
   ExternalLink,
+  History,
   Loader2,
   Send,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Table2,
+  X,
 } from "lucide-react";
 import {
   askRag,
@@ -26,30 +30,46 @@ import type {
 } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
 
-const SUGGESTED_QUESTIONS = [
-  "What steps should be used for permanent pothole patching in asphalt pavements?",
-  "Before applying a thin hot-mix asphalt overlay on a pavement with D20 alligator cracking, what structural checks apply?",
-  "How should cracks be cleaned and prepared before applying crack sealant?",
-  "What is the current municipal tender cost per square meter in INR for pothole repair?",
+const QUICK_PROMPTS = [
+  {
+    label: "Permanent vs throw-and-roll patching",
+    query:
+      "For severe asphalt potholes, when should crews use semi-permanent repair vs throw-and-roll patching, and what compaction is required?",
+  },
+  {
+    label: "Alligator cracking before overlay",
+    query:
+      "Before applying a thin hot-mix asphalt overlay on a pavement with D20 alligator cracking, what structural checks apply?",
+  },
+  {
+    label: "Crack cleaning & sealing",
+    query:
+      "How should longitudinal and transverse cracks be cleaned and prepared before applying crack sealant?",
+  },
+  {
+    label: "Honesty check: local INR cost",
+    query:
+      "What is the exact municipal contractor rate in INR per square meter for pothole repair?",
+  },
 ];
 
 export function MaintenanceAiClient() {
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
   const [inspections, setInspections] = useState<InspectionSummary[]>([]);
   const [history, setHistory] = useState<GuidanceHistoryItem[]>([]);
-  const [selectedCitations, setSelectedCitations] = useState<RagCitation[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<number | null>(null);
-  const [activeQuestion, setActiveQuestion] = useState<string>("");
-  const [highlightedTag, setHighlightedTag] = useState<string | null>(null);
 
-  const [selectedInspectionId, setSelectedInspectionId] = useState<number | null>(
-    null
-  );
-  const [selectedSourceId, setSelectedSourceId] = useState<string>("");
+  const [showSources, setShowSources] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [highlightedTag, setHighlightedTag] = useState<string | null>(null);
   const [expandedChunks, setExpandedChunks] = useState<Record<string, boolean>>({});
+
+  const [selectedInspectionId, setSelectedInspectionId] = useState<number | null>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState<string>("");
   const [mode, setMode] = useState<"qa" | "playbook">("qa");
   const [question, setQuestion] = useState("");
   const [loadingInit, setLoadingInit] = useState(true);
@@ -69,9 +89,7 @@ export function MaintenanceAiClient() {
       setInspections(insps);
       setHistory(hist);
       if (hist.length > 0) {
-        setSelectedCitations(hist[0].citations ?? []);
         setActiveHistoryId(hist[0].id);
-        setActiveQuestion(hist[0].question);
       }
 
       if (typeof window !== "undefined") {
@@ -79,13 +97,14 @@ export function MaintenanceAiClient() {
         const inspParam = qs.get("inspectionId");
         if (inspParam && /^\d+$/.test(inspParam)) {
           setSelectedInspectionId(Number(inspParam));
+          setShowOptions(true);
         }
         const qParam = qs.get("q");
         if (qParam) setQuestion(qParam);
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Failed to load RAG workspace."
+        err instanceof Error ? err.message : "Failed to load Maintenance Assistant."
       );
     } finally {
       setLoadingInit(false);
@@ -96,12 +115,19 @@ export function MaintenanceAiClient() {
     void loadAll();
   }, [loadAll]);
 
+  const activeItem =
+    history.find((item) => item.id === activeHistoryId) ?? history[0] ?? null;
+  const activeCitations: RagCitation[] = activeItem?.citations ?? [];
+
   function handleJumpToCitation(tag: string) {
+    setShowSources(true);
     setHighlightedTag(tag);
-    const el = document.getElementById(`citation-card-${tag}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
+    setTimeout(() => {
+      const el = document.getElementById(`citation-card-${tag}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 60);
   }
 
   async function handleAsk(e: React.FormEvent) {
@@ -113,7 +139,7 @@ export function MaintenanceAiClient() {
     setErrorMsg(null);
     setHighlightedTag(null);
     try {
-      const res = await askRag(
+      await askRag(
         trimmed,
         selectedInspectionId,
         5,
@@ -122,14 +148,12 @@ export function MaintenanceAiClient() {
       );
       const updatedHist = await getRagHistory(undefined, 25);
       setHistory(updatedHist);
-      setSelectedCitations(res.citations);
       if (updatedHist.length > 0) {
         setActiveHistoryId(updatedHist[0].id);
       }
-      setActiveQuestion(res.question);
       setQuestion("");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "RAG query failed.");
+      setErrorMsg(err instanceof Error ? err.message : "Assistant request failed.");
     } finally {
       setAsking(false);
     }
@@ -137,42 +161,60 @@ export function MaintenanceAiClient() {
 
   const ragReady =
     (sysInfo?.rag.index_ready ?? false) && (sysInfo?.rag.llm_configured ?? false);
+  const manualCount = sysInfo?.rag.documents.length ?? 8;
+  const drawerOpen = showSources && Boolean(activeItem && !activeItem.abstained && activeCitations.length > 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className={drawerOpen ? "space-y-6" : "mx-auto max-w-4xl space-y-6"}>
+      {/* Clean Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
-            Maintenance Intelligence (RAG)
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
+            Maintenance Assistant
           </h1>
-          <p className="mt-0.5 text-sm text-[#94a3b8]">
-            Hybrid Union FAISS + BM25 RRF over {sysInfo?.rag.documents.length ?? 5} public-domain FHWA manuals with verified PDF links and abstention gating
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
+            Ask repair procedure questions grounded in {manualCount} loaded road maintenance manuals (FHWA — Federal Highway Administration — plus any local SOPs). Every answer links to exact PDF pages, and declines if not covered.
           </p>
         </div>
-        {sysInfo && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={sysInfo.rag.index_ready ? "success" : "danger"}>
-              FAISS+BM25: {sysInfo.rag.chunk_count} chunks
-            </Badge>
-            <Badge variant={sysInfo.rag.llm_configured ? "info" : "warning"}>
-              {sysInfo.rag.llm_provider}
-            </Badge>
-          </div>
-        )}
+
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant={showHistory ? "default" : "secondary"}
+            size="sm"
+            onClick={() => setShowHistory((v) => !v)}
+          >
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            Past Questions ({history.length})
+          </Button>
+          {activeItem && !activeItem.abstained && activeCitations.length > 0 && showSources && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowSources(false)}
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              Hide Sources
+            </Button>
+          )}
+        </div>
       </div>
 
       {!loadingInit && sysInfo && !ragReady && (
         <Card className="border-[#f59e0b]/40">
           <CardContent className="flex items-start gap-3 p-4 text-xs text-[#94a3b8]">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#fbbf24]" aria-hidden="true" />
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#fbbf24]"
+              aria-hidden="true"
+            />
             <div>
               <p className="font-semibold text-[#f1f5f9]">
-                RAG assistant requires both a built FAISS index and a backend
-                GEMINI_API_KEY in .env.
+                Assistant is not fully ready yet
               </p>
               <p className="mt-1">
-                Index ready: {String(sysInfo.rag.index_ready)} · LLM configured:{" "}
-                {String(sysInfo.rag.llm_configured)}
+                Both the local manual search index and backend Gemini API key in{" "}
+                <span className="font-mono">.env</span> must be configured.
               </p>
             </div>
           </CardContent>
@@ -181,106 +223,113 @@ export function MaintenanceAiClient() {
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]" role="alert">
+          <CardContent
+            className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]"
+            role="alert"
+          >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </CardContent>
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-7">
+      {/* Optional Past Questions Drawer (Hidden by default) */}
+      {showHistory && (
+        <section
+          aria-label="Past maintenance questions"
+          className="rounded-xl border border-[#1e2d44] bg-[#0f1724] p-4"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-[#f8fafc]">
+                Recent Questions ({history.length})
+              </h2>
+              <p className="text-xs text-[#94a3b8]">
+                Pick any previous question to view its answer and manual proof.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHistory(false)}
+              className="rounded-md p-1 text-[#94a3b8] hover:bg-[#162234] hover:text-[#f8fafc]"
+              aria-label="Close past questions"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {history.length === 0 ? (
+            <p className="py-3 text-xs text-[#94a3b8]">
+              No saved questions yet. Ask one below.
+            </p>
+          ) : (
+            <div className="max-h-64 divide-y divide-[#1e2d44] overflow-y-auto rounded-lg border border-[#1e2d44] bg-[#080d16]">
+              {history.map((item) => {
+                const isSelected = activeItem?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveHistoryId(item.id);
+                      setHighlightedTag(null);
+                      setShowHistory(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-[#162234]/60 ${
+                      isSelected ? "bg-[#162234]" : ""
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-[#f8fafc]">
+                        {item.question}
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-[11px] text-[#64748b]">
+                        <span>
+                          {item.abstained
+                            ? "Not found in manuals"
+                            : `${item.citations?.length ?? 0} manual citation(s)`}
+                        </span>
+                        {item.inspection_id && (
+                          <span>· Linked to Inspection #{item.inspection_id}</span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] text-[#64748b]">
+                      {item.created_at.slice(0, 10)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Main Centered Studio (or Split cleanly ONLY when Sources panel is open) */}
+      <div
+        className={
+          drawerOpen
+            ? "grid grid-cols-1 gap-6 xl:grid-cols-12"
+            : "space-y-6"
+        }
+      >
+        {/* Focused Ask + Active Answer Column */}
+        <div
+          className={
+            drawerOpen
+              ? "space-y-6 xl:col-span-7"
+              : "space-y-6"
+          }
+        >
+          {/* Clean Question Composer */}
           <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2">
-                  <BookOpenCheck className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
-                  Ask Grounded Maintenance Question
-                </CardTitle>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={mode === "qa" ? "default" : "secondary"}
-                    onClick={() => setMode("qa")}
-                  >
-                    Direct Q&amp;A
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={mode === "playbook" ? "default" : "secondary"}
-                    onClick={() => setMode("playbook")}
-                  >
-                    Maintenance Playbook
-                  </Button>
-                </div>
-              </div>
-              <CardDescription>
-                Similarity abstention gate:{" "}
-                <span className="font-mono">
-                  {sysInfo?.rag.min_similarity_threshold ?? 0.55}
-                </span>{" "}
-                cosine score. Click any inline <span className="font-mono">[E#]</span> tag to highlight its PDF source chunk.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+            <CardContent className="p-5 sm:p-6">
               <form onSubmit={handleAsk} className="space-y-4">
                 <div>
                   <label
-                    htmlFor="rag-inspection-context"
-                    className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
-                  >
-                    Optional saved inspection context (confirmed &amp; corrected observations boost retrieval)
-                  </label>
-                  <select
-                    id="rag-inspection-context"
-                    value={selectedInspectionId ?? ""}
-                    onChange={(e) =>
-                      setSelectedInspectionId(
-                        e.target.value ? Number(e.target.value) : null
-                      )
-                    }
-                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
-                  >
-                    <option value="">None (general maintenance question)</option>
-                    {inspections.map((insp) => (
-                      <option key={insp.id} value={insp.id}>
-                        Inspection #{insp.id} · {insp.media_type} ·{" "}
-                        {insp.media_ref}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="rag-source-filter"
-                    className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
-                  >
-                    Filter manual scope (optional)
-                  </label>
-                  <select
-                    id="rag-source-filter"
-                    value={selectedSourceId}
-                    onChange={(e) => setSelectedSourceId(e.target.value)}
-                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
-                  >
-                    <option value="">All approved manuals ({sysInfo?.rag.documents.length ?? 8})</option>
-                    {(sysInfo?.rag.documents ?? []).map((d) => (
-                      <option key={d.source_id} value={d.source_id}>
-                        {d.identifier} — {d.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
                     htmlFor="rag-question-input"
-                    className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
+                    className="mb-2 block text-sm font-medium text-[#f8fafc]"
                   >
-                    Question
+                    What would you like to ask the repair manuals?
                   </label>
                   <textarea
                     id="rag-question-input"
@@ -289,249 +338,363 @@ export function MaintenanceAiClient() {
                     value={question}
                     disabled={!(sysInfo?.rag.index_ready ?? false) || asking}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask about pothole patching, D20 alligator cracking thin-overlay prep, full-depth concrete repair, microsurfacing..."
-                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-sm text-[#f1f5f9] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none disabled:opacity-50"
+                    placeholder="Example: How should crews patch deep asphalt potholes in wet conditions?"
+                    className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-4 py-3 text-sm leading-relaxed text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none disabled:opacity-50"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Calm Controls Row */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="Answer format"
+                      className="inline-flex items-center rounded-lg border border-[#1e2d44] bg-[#080d16] p-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMode("qa")}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          mode === "qa"
+                            ? "bg-[#38bdf8] text-[#080d16]"
+                            : "text-[#94a3b8] hover:text-[#f8fafc]"
+                        }`}
+                      >
+                        Quick Answer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMode("playbook")}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          mode === "playbook"
+                            ? "bg-[#38bdf8] text-[#080d16]"
+                            : "text-[#94a3b8] hover:text-[#f8fafc]"
+                        }`}
+                      >
+                        Step-by-Step Repair Plan
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowOptions((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                        showOptions || selectedInspectionId || selectedSourceId
+                          ? "border-[#38bdf8]/40 bg-[#38bdf8]/10 text-[#38bdf8]"
+                          : "border-[#1e2d44] bg-[#080d16] text-[#94a3b8] hover:text-[#f8fafc]"
+                      }`}
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      {selectedInspectionId
+                        ? `Linked: Inspection #${selectedInspectionId}`
+                        : "Attach Inspection / Manual"}
+                    </button>
+                  </div>
+
                   <Button
                     type="submit"
-                    disabled={!(sysInfo?.rag.index_ready ?? false) || asking || question.trim().length < 2}
+                    disabled={
+                      !(sysInfo?.rag.index_ready ?? false) ||
+                      asking ||
+                      question.trim().length < 2
+                    }
                   >
                     {asking ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
                       <Send className="h-4 w-4" aria-hidden="true" />
                     )}
-                    {asking
-                      ? "Retrieving & verifying..."
-                      : mode === "playbook"
-                        ? "Generate Playbook"
-                        : "Ask Assistant"}
+                    {asking ? "Checking manuals..." : "Ask Assistant"}
                   </Button>
-                  <span className="text-[11px] text-[#64748b]">
-                    Citations verified against FAISS/BM25 chunk metadata
-                  </span>
                 </div>
-              </form>
 
-              <div className="mt-4 border-t border-[#22324a] pt-3">
-                <div className="mb-2 text-[11px] font-medium text-[#94a3b8]">
-                  Try sample queries (includes D20 overlay prep &amp; out-of-scope abstention test):
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUGGESTED_QUESTIONS.map((q) => (
+                {/* Collapsible Context & Manual Scope (Hidden unless toggled!) */}
+                {showOptions && (
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#1e2d44] bg-[#080d16] p-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="rag-inspection-context"
+                        className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
+                      >
+                        Attach a saved road inspection (optional)
+                      </label>
+                      <select
+                        id="rag-inspection-context"
+                        value={selectedInspectionId ?? ""}
+                        onChange={(e) =>
+                          setSelectedInspectionId(
+                            e.target.value ? Number(e.target.value) : null
+                          )
+                        }
+                        className="w-full rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-2 text-xs text-[#f1f5f9]"
+                      >
+                        <option value="">None (general question)</option>
+                        {inspections.map((insp) => (
+                          <option key={insp.id} value={insp.id}>
+                            #{insp.id} · {insp.media_type} · {insp.media_ref}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="rag-source-filter"
+                        className="mb-1.5 block text-xs font-medium text-[#94a3b8]"
+                      >
+                        Limit to one manual (optional)
+                      </label>
+                      <select
+                        id="rag-source-filter"
+                        value={selectedSourceId}
+                        onChange={(e) => setSelectedSourceId(e.target.value)}
+                        className="w-full rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-2 text-xs text-[#f1f5f9]"
+                      >
+                        <option value="">
+                          Search all {manualCount} manuals
+                        </option>
+                        {(sysInfo?.rag.documents ?? []).map((d) => (
+                          <option key={d.source_id} value={d.source_id}>
+                            {d.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Compact Suggestion Pills */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#1e2d44] pt-3">
+                  <span className="text-[11px] text-[#64748b]">Try:</span>
+                  {QUICK_PROMPTS.map((item) => (
                     <button
-                      key={q}
+                      key={item.label}
                       type="button"
-                      onClick={() => setQuestion(q)}
-                      className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1 text-left text-[11px] text-[#94a3b8] transition-colors hover:border-[#38bdf8]/50 hover:text-[#f1f5f9]"
+                      onClick={() => setQuestion(item.query)}
+                      className="rounded-full border border-[#1e2d44] bg-[#080d16] px-3 py-1 text-xs text-[#94a3b8] transition-colors hover:border-[#38bdf8]/40 hover:text-[#f8fafc]"
                     >
-                      {q}
+                      {item.label}
                     </button>
                   ))}
                 </div>
-              </div>
+              </form>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Guidance Conversation Log ({history.length})</CardTitle>
-              <CardDescription>
-                Click any entry to inspect its retrieved source citations and open exact PDF pages
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {history.length === 0 ? (
-                <p className="text-xs text-[#94a3b8]">
-                  No maintenance questions recorded in SQLite yet. Ask a
-                  question above to begin.
-                </p>
-              ) : (
-                history.map((item) => (
-                  <div
-                    key={item.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      setSelectedCitations(item.citations ?? []);
-                      setActiveHistoryId(item.id);
-                      setActiveQuestion(item.question);
-                      setHighlightedTag(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedCitations(item.citations ?? []);
-                        setActiveHistoryId(item.id);
-                        setActiveQuestion(item.question);
-                        setHighlightedTag(null);
-                      }
-                    }}
-                    className={`cursor-pointer rounded-md border p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
-                      activeHistoryId === item.id
-                        ? "border-[#38bdf8] bg-[#172334]/70"
-                        : "border-[#22324a] bg-[#0b111b] hover:bg-[#172334]/40"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#f1f5f9]">
-                        {item.question}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {item.mode === "playbook" && (
-                          <Badge variant="info">Playbook</Badge>
-                        )}
-                        {item.inspection_id && (
-                          <Badge variant="info">
-                            Inspection #{item.inspection_id}
-                          </Badge>
-                        )}
-                        <Badge variant={item.abstained ? "warning" : "success"}>
-                          {item.abstained ? "Abstained" : "Grounded"}
+          {/* Clean Active Answer View (1 answer in focus — zero wall of past logs) */}
+          {activeItem ? (
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1e2d44] pb-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={activeItem.abstained ? "warning" : "success"}>
+                        {activeItem.abstained
+                          ? "Not Covered in Manuals"
+                          : "Answered from Manuals"}
+                      </Badge>
+                      {activeItem.mode === "playbook" && (
+                        <Badge variant="info">Repair Plan</Badge>
+                      )}
+                      {activeItem.inspection_id && (
+                        <Badge variant="neutral">
+                          Inspection #{activeItem.inspection_id}
                         </Badge>
-                      </div>
+                      )}
                     </div>
+                    <h2 className="text-base font-semibold leading-snug text-[#f8fafc]">
+                      {activeItem.question}
+                    </h2>
+                  </div>
 
-                    {item.abstained ? (
-                      <div className="mt-2.5 flex items-start gap-2 rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 p-2.5 text-xs text-[#fbbf24]">
-                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{item.answer}</span>
-                      </div>
-                    ) : (
-                      <FormattedRagAnswer
-                        text={item.answer}
-                        onClickCitationTag={handleJumpToCitation}
-                        showCopy={true}
-                      />
-                    )}
+                  {!activeItem.abstained && activeCitations.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowSources((v) => !v)}
+                    >
+                      <BookOpenCheck className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                      {showSources
+                        ? "Hide Sources"
+                        : `Verify in Manuals (${activeCitations.length})`}
+                    </Button>
+                  )}
+                </div>
 
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748b]">
-                      <span className="flex items-center gap-2">
-                        <span>{item.citations?.length ?? 0} citation(s)</span>
-                        {!item.abstained && item.grounding_verified !== false && (
-                          <span className="inline-flex items-center gap-1 text-[#34d399]">
-                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            Verified
-                          </span>
-                        )}
-                        {!item.abstained && item.grounding_verified === false && (
-                          <span className="inline-flex items-center gap-1 text-[#fbbf24]">
-                            <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                            Unverified citation tags
-                          </span>
-                        )}
-                      </span>
-                      <span className="font-mono">
-                        {item.created_at.slice(0, 19).replace("T", " ")} UTC
-                      </span>
+                {activeItem.abstained ? (
+                  <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/10 p-4 text-sm leading-relaxed text-[#fbbf24]">
+                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <div>
+                      <p className="font-medium">No matching rule found in loaded manuals</p>
+                      <p className="mt-1 text-xs text-[#fde68a]/90">
+                        {activeItem.answer}
+                      </p>
                     </div>
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+                ) : (
+                  <FormattedRagAnswer
+                    text={activeItem.answer}
+                    onClickCitationTag={handleJumpToCitation}
+                    showCopy={true}
+                  />
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2d44] pt-4 text-xs text-[#64748b]">
+                  <span className="inline-flex items-center gap-1.5">
+                    {!activeItem.abstained && activeItem.grounding_verified !== false && (
+                      <>
+                        <ShieldCheck
+                          className="h-3.5 w-3.5 text-[#34d399]"
+                          aria-hidden="true"
+                        />
+                        <span className="text-[#94a3b8]">
+                          All citation tags match retrieved PDF pages
+                        </span>
+                      </>
+                    )}
+                    {!activeItem.abstained && activeItem.grounding_verified === false && (
+                      <span className="text-[#fbbf24]">
+                        Manual verification advised for inline tags
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    {activeItem.created_at.slice(0, 16).replace("T", " ")} UTC
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          ) : !loadingInit ? (
+            <div className="rounded-xl border border-dashed border-[#1e2d44] bg-[#0f1724]/50 p-10 text-center">
+              <BookOpenCheck
+                className="mx-auto h-7 w-7 text-[#38bdf8]"
+                aria-hidden="true"
+              />
+              <p className="mt-3 text-sm font-medium text-[#f8fafc]">
+                Ask your first maintenance question above
+              </p>
+              <p className="mt-1 text-xs text-[#94a3b8]">
+                Click any sample chip or type a repair question — manual page citations only open when you ask to verify them.
+              </p>
+            </div>
+          ) : null}
         </div>
 
-        <div className="xl:col-span-5">
-          <Card className="sticky top-20">
-            <CardHeader>
-              <CardTitle>Verified Source Citations</CardTitle>
-              <CardDescription>
-                {activeQuestion
-                  ? `Evidence chunks for: "${activeQuestion.slice(0, 80)}${activeQuestion.length > 80 ? "..." : ""}"`
-                  : "Select or submit a question to inspect retrieved PDF pages"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="max-h-[75vh] space-y-3 overflow-y-auto">
-              {selectedCitations.length === 0 ? (
-                <p className="text-xs text-[#94a3b8]">
-                  No retrieved source chunks to display.
-                </p>
-              ) : (
-                selectedCitations.map((c, idx) => {
-                  const tag = c.evidence_tag ?? `E${idx + 1}`;
-                  const isHl = highlightedTag === tag;
-                  return (
-                    <div
-                      key={`${c.chunk_id ?? idx}`}
-                      id={`citation-card-${tag}`}
-                      className={`rounded-md border p-3.5 transition-colors ${
-                        isHl
-                          ? "border-[#38bdf8] bg-[#172334]"
-                          : "border-[#22324a] bg-[#0b111b]"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge variant="info">
-                          {tag} · Page {c.page_number ?? "?"}
-                        </Badge>
-                        <span className="font-mono text-[11px] text-[#94a3b8] tabular-nums">
-                          Cosine {typeof c.score === "number" ? c.score.toFixed(4) : "—"}
-                          {typeof c.bm25_score === "number" && c.bm25_score > 0
-                            ? ` · BM25 ${c.bm25_score.toFixed(1)}`
-                            : ""}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-medium text-[#f1f5f9]">
-                          {c.source_title ?? c.source_id ?? "Approved Document"}
-                        </div>
-                        {c.source_id && (
-                          <a
-                            href={getRagDocumentPdfUrl(c.source_id, c.page_number)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-[#38bdf8] hover:underline"
-                          >
-                            Open PDF p.{c.page_number}
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-[#64748b]">
-                        {c.source_id} · {c.section_heading || "Document section"}
-                      </div>
-                      {c.possible_table_flag && (
-                        <div className="mt-2 inline-flex items-center gap-1 rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[10px] text-[#fbbf24]">
-                          <Table2 className="h-3 w-3" aria-hidden="true" />
-                          Structured table detected on source page
-                        </div>
-                      )}
-                      {c.snippet && (
-                        <div className="mt-2 space-y-1.5 border-l-2 border-[#324869] pl-2.5">
-                          <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#94a3b8]">
-                            {expandedChunks[c.chunk_id ?? String(idx)] && c.full_text
-                              ? c.full_text
-                              : c.snippet}
-                          </p>
-                          {c.full_text && c.full_text.length > (c.snippet?.length ?? 0) && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedChunks((prev) => ({
-                                  ...prev,
-                                  [c.chunk_id ?? String(idx)]: !prev[c.chunk_id ?? String(idx)],
-                                }))
-                              }
-                              className="text-[11px] text-[#38bdf8] hover:underline"
+        {/* On-Demand Verified Manual Sources Drawer (Opens ONLY when clicked or [E#] pressed) */}
+        {drawerOpen && (
+          <aside
+            aria-label="Verified manual sources"
+            className="xl:col-span-5"
+          >
+            <Card className="sticky top-20">
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between gap-2 border-b border-[#1e2d44] pb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#f8fafc]">
+                      Verified Manual Pages ({activeCitations.length})
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#94a3b8]">
+                      Exact excerpts from loaded PDFs used to write this answer.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSources(false)}
+                    className="rounded-md p-1 text-[#94a3b8] hover:bg-[#162234] hover:text-[#f8fafc]"
+                    aria-label="Close verified sources"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-4 max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+                  {activeCitations.map((c, idx) => {
+                    const tag = c.evidence_tag ?? `E${idx + 1}`;
+                    const isHl = highlightedTag === tag;
+                    const chunkKey = c.chunk_id ?? String(idx);
+                    const isExpanded = Boolean(expandedChunks[chunkKey]);
+
+                    return (
+                      <div
+                        key={chunkKey}
+                        id={`citation-card-${tag}`}
+                        className={`rounded-lg border p-4 transition-colors ${
+                          isHl
+                            ? "border-[#38bdf8] bg-[#162234]"
+                            : "border-[#1e2d44] bg-[#080d16]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-[#38bdf8]/15 px-2 py-0.5 font-mono text-xs font-medium text-[#38bdf8]">
+                              {tag}
+                            </span>
+                            <span className="text-xs font-medium text-[#cbd5e1]">
+                              Page {c.page_number ?? "?"}
+                            </span>
+                          </div>
+                          {c.source_id && (
+                            <a
+                              href={getRagDocumentPdfUrl(c.source_id, c.page_number)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[#38bdf8] hover:underline"
                             >
-                              {expandedChunks[c.chunk_id ?? String(idx)]
-                                ? "Show compact excerpt"
-                                : "Show full source section"}
-                            </button>
+                              Open PDF
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
                           )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </CardContent>
-          </Card>
-        </div>
+
+                        <div className="mt-2 text-xs font-medium text-[#f8fafc]">
+                          {c.source_title ?? c.source_id ?? "Approved Manual"}
+                        </div>
+                        {c.section_heading && (
+                          <div className="mt-0.5 text-[11px] text-[#64748b]">
+                            Section: {c.section_heading}
+                          </div>
+                        )}
+
+                        {c.possible_table_flag && (
+                          <div className="mt-2 inline-flex items-center gap-1 rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[10px] text-[#fbbf24]">
+                            <Table2 className="h-3 w-3" aria-hidden="true" />
+                            Source page contains a data table
+                          </div>
+                        )}
+
+                        {c.snippet && (
+                          <div className="mt-2.5 space-y-1.5 rounded-md bg-[#0f1724] p-3">
+                            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#94a3b8]">
+                              {isExpanded && c.full_text ? c.full_text : c.snippet}
+                            </p>
+                            {c.full_text &&
+                              c.full_text.length > (c.snippet?.length ?? 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedChunks((prev) => ({
+                                      ...prev,
+                                      [chunkKey]: !prev[chunkKey],
+                                    }))
+                                  }
+                                  className="text-xs font-medium text-[#38bdf8] hover:underline"
+                                >
+                                  {isExpanded
+                                    ? "Show shorter excerpt"
+                                    : "Read full manual section"}
+                                </button>
+                              )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          </aside>
+        )}
       </div>
     </div>
   );

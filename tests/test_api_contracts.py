@@ -502,3 +502,209 @@ def test_field_metadata_bulk_review_csv_safety_json_export_and_delete(tmp_path: 
     assert client.get(f"/inspections/{insp_id}").status_code == 404
 
 
+
+
+def test_municipal_rate_card_triage_batch_ids_and_after_repair_lifecycle(tmp_path: Path) -> None:
+    store = InspectionStore(tmp_path / "muni.db")
+    # Mock detector returns 2 D40 on first upload, 0 on clean road after-repair photo
+    call_counter = {"n": 0}
+
+    def fake_predict(_bgr: np.ndarray) -> list[tuple[int, float, tuple[float, float, float, float]]]:
+        call_counter["n"] += 1
+        if call_counter["n"] == 1:
+            return [
+                (3, 0.72, (20.0, 40.0, 120.0, 120.0)),
+                (3, 0.42, (200.0, 80.0, 260.0, 130.0)),
+            ]
+        return []
+
+    detector = RoadDamageDetector(
+        conf_threshold=0.20,
+        predict_fn=fake_predict,
+        model_name="mock-muni",
+        model_version="v1",
+    )
+    services = AppServices(
+        store=store,
+        storage_root=tmp_path / "storage",
+        detector=detector,
+    )
+    client = TestClient(create_app(services))
+
+    # Default rate card has 0 rates -> unconfigured (no fabricated INR numbers)
+    rc0 = client.get("/municipal/rate-card")
+    assert rc0.status_code == 200
+    assert rc0.json()["cost_per_pothole"] == 0.0
+
+    # Save agency rate card
+    rc_save = client.put(
+        "/municipal/rate-card",
+        json={
+            "currency": "INR",
+            "agency_name": "Ward 12 Road Cell",
+            "cost_per_pothole": 1800.0,
+            "cost_per_alligator_patch": 4500.0,
+            "cost_per_linear_crack": 350.0,
+            "minutes_per_pothole": 30.0,
+            "minutes_per_alligator_patch": 90.0,
+            "minutes_per_linear_crack": 20.0,
+            "crew_size_pothole": 3,
+            "crew_size_structural": 5,
+        },
+    )
+    assert rc_save.status_code == 200
+    assert rc_save.json()["agency_name"] == "Ward 12 Road Cell"
+
+    rng = np.random.default_rng(7)
+    before_bytes = cv2.imencode(".jpg", rng.integers(80, 160, (400, 500, 3), dtype=np.uint8))[1].tobytes()
+    after_bytes = cv2.imencode(".jpg", rng.integers(90, 150, (400, 500, 3), dtype=np.uint8))[1].tobytes()
+
+    up = client.post(
+        "/detect/image",
+        files={"file": ("ward12_pothole.jpg", before_bytes, "image/jpeg")},
+        data={"tiling": "false", "corridor_id": "WARD-12-MAIN"},
+    )
+    assert up.status_code == 200
+    detail = up.json()
+    insp_id = detail["inspection"]["id"]
+    preds = detail["predictions"]
+    assert len(preds) == 2
+    assert detail["work_plan"]["triage_level"] == "immediate"
+    assert detail["work_plan"]["estimated_cost"] == 3600.0
+    assert detail["work_plan"]["recommended_crew_size"] == 3
+
+    # Approve ONLY the first high-confidence ID via explicit prediction_ids
+    bulk = client.patch(
+        f"/inspections/{insp_id}/detections/bulk",
+        json={"status": "confirmed", "prediction_ids": [preds[0]["id"]]},
+    )
+    assert bulk.status_code == 200
+    assert bulk.json()["updated_count"] == 1
+
+    d_mid = client.get(f"/inspections/{insp_id}").json()
+    assert d_mid["work_plan"]["basis"] == "confirmed"
+    assert d_mid["work_plan"]["confirmed_total"] == 1
+    assert d_mid["work_plan"]["estimated_cost"] == 1800.0
+
+    # Verify repair with After-Repair clean road image -> Resolved
+    rep = client.post(
+        f"/inspections/{insp_id}/verify-repair",
+        files={"file": ("ward12_repaired.jpg", after_bytes, "image/jpeg")},
+        data={"resolution_note": "Cold mix compacted cleanly", "mark_resolved": "true"},
+    )
+    assert rep.status_code == 200
+    rep_json = rep.json()
+    assert rep_json["inspection"]["repair_status"] == "resolved"
+    assert rep_json["inspection"]["has_after_image"] is True
+    assert rep_json["after_detections"] == []
+    assert client.get(f"/media/inspections/{insp_id}/after-source").status_code == 200
+    assert client.get(f"/media/inspections/{insp_id}/after-evidence").status_code == 200
+
+    # Filter resolved vs open in archive
+    res_list = client.get("/inspections?repair_status=resolved").json()
+    assert any(r["id"] == insp_id for r in res_list)
+    open_list = client.get("/inspections?repair_status=open").json()
+    assert all(r["id"] != insp_id for r in open_list)
+
+    # Reopen works cleanly
+    reopened = client.post(f"/inspections/{insp_id}/reopen").json()
+    assert reopened["inspection"]["repair_status"] == "open"
+
+
+def test_video_work_plan_track_dedup_zero_pred_pending_and_d016_reports(tmp_path: Path) -> None:
+    import csv as _csv
+    import io as _io
+    import pymupdf as _fitz
+    from inspection.models import compute_municipal_work_plan, PredictionRecord
+
+    store = InspectionStore(tmp_path / "step1.db")
+    # 1. Zero-prediction inspection must report 0 pending_count (not 1 pending from LEFT JOIN)
+    zero_id = store.create_inspection(
+        media_type="image",
+        file_path="images/clean.jpg",
+        detections=[],
+        original_filename="clean_road.jpg",
+    )
+    dash = store.get_dashboard_summary()
+    assert dash["recent_inspections"][0]["pending_count"] == 0
+    rows = store.search_inspections(search=f"#{zero_id}")
+    assert rows[0]["pending_count"] == 0 and rows[0]["prediction_count"] == 0
+
+    # 2. Video work_plan deduplicates same track_id across multiple sampled frames
+    vid_preds = [
+        PredictionRecord(
+            id=1, inspection_id=2, class_id=3, class_name="D40", confidence=0.72,
+            xmin=10, ymin=10, xmax=90, ymax=90, model_name="m", model_version="v2",
+            timestamp_sec=0.5, frame_index=0, track_id=1, review_status="confirmed",
+        ),
+        PredictionRecord(
+            id=2, inspection_id=2, class_id=3, class_name="D40", confidence=0.74,
+            xmin=12, ymin=12, xmax=92, ymax=92, model_name="m", model_version="v2",
+            timestamp_sec=1.0, frame_index=12, track_id=1, review_status="confirmed",
+        ),
+        PredictionRecord(
+            id=3, inspection_id=2, class_id=3, class_name="D40", confidence=0.68,
+            xmin=14, ymin=14, xmax=94, ymax=94, model_name="m", model_version="v2",
+            timestamp_sec=1.5, frame_index=24, track_id=1, review_status="confirmed",
+        ),
+    ]
+    wp = compute_municipal_work_plan(
+        vid_preds,
+        rate_card={"cost_per_pothole": 1500.0, "minutes_per_pothole": 30.0, "crew_size_pothole": 3},
+        media_type="video",
+    )
+    assert wp["video_track_deduped"] is True
+    assert wp["confirmed_counts"]["D40"] == 1
+    assert wp["estimated_cost"] == 1500.0
+
+    # 3. After-repair false positive dismissal & D-016 report exports (PDF, CSV, JSON)
+    detector = RoadDamageDetector(
+        conf_threshold=0.20,
+        predict_fn=lambda _: [(3, 0.75, (20.0, 20.0, 100.0, 100.0))],
+        model_name="mock",
+        model_version="v2",
+    )
+    services = AppServices(store=store, storage_root=tmp_path / "storage", detector=detector)
+    client = TestClient(create_app(services))
+    client.put(
+        "/municipal/rate-card",
+        json={"currency": "INR", "agency_name": "Test Ward", "cost_per_pothole": 1500.0, "crew_size_pothole": 3},
+    )
+    rng = np.random.default_rng(11)
+    b1 = cv2.imencode(".jpg", rng.integers(80, 160, (320, 400, 3), dtype=np.uint8))[1].tobytes()
+    b2 = cv2.imencode(".jpg", rng.integers(85, 155, (320, 400, 3), dtype=np.uint8))[1].tobytes()
+    up = client.post("/detect/image", files={"file": ("pothole.jpg", b1, "image/jpeg")}, data={"tiling": "false"})
+    iid = up.json()["inspection"]["id"]
+
+    rep = client.post(
+        f"/inspections/{iid}/verify-repair",
+        files={"file": ("repaired.jpg", b2, "image/jpeg")},
+        data={"resolution_note": "Patched and rolled", "mark_resolved": "true"},
+    )
+    assert rep.status_code == 200
+    assert len(rep.json()["after_detections"]) >= 1
+    assert rep.json()["after_detections"][0]["status"] == "pending"
+
+    # Dismiss the residual after-repair FP
+    dis = client.patch(f"/inspections/{iid}/after-detections/0", json={"status": "false_positive"})
+    assert dis.status_code == 200
+    assert dis.json()["after_detections"][0]["status"] == "false_positive"
+
+    # Check CSV, JSON, and PDF contain D-016 repair_status & work_plan
+    csv_rows = list(_csv.DictReader(_io.StringIO(client.get(f"/reports/{iid}?format=csv").text)))
+    assert csv_rows[0]["repair_status"] == "resolved"
+    assert csv_rows[0]["work_plan_triage"] == "Immediate Safety Repair"
+
+    js = client.get(f"/reports/{iid}?format=json").json()
+    assert js["inspection"]["repair_status"] == "resolved"
+    assert js["work_plan"]["estimated_cost"] == 1500.0
+    assert js["after_repair_verification"]["after_detections"][0]["status"] == "false_positive"
+
+    pdf_bytes = client.get(f"/reports/{iid}?format=pdf").content
+    pdf_doc = _fitz.open(stream=pdf_bytes, filetype="pdf")
+    full_txt = "\n".join(pg.get_text() for pg in pdf_doc).replace("\u2010", "-")
+    pdf_doc.close()
+    assert "Repair Status: RESOLVED" in full_txt
+    assert "Municipal Operational Work Plan" in full_txt
+    assert "After-Repair Verification" in full_txt
+    assert "None hrs" not in full_txt

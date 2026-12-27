@@ -20,6 +20,7 @@ from computer_vision.detector import (
     MAX_IMAGE_BYTES,
     RoadDamageDetector,
 )
+from computer_vision.quality import inspect_and_normalize_image
 from computer_vision.video_processor import (
     ALLOWED_VIDEO_EXTENSIONS,
     MAX_VIDEO_BYTES,
@@ -27,7 +28,11 @@ from computer_vision.video_processor import (
     process_video_incremental,
 )
 from database.sqlite_store import DEFAULT_DB_PATH, InspectionStore
-from inspection.models import VALID_REVIEW_STATUSES, build_inspection_rag_context
+from inspection.models import (
+    VALID_REVIEW_STATUSES,
+    build_inspection_rag_context,
+    compute_municipal_work_plan,
+)
 from inspection.reports import export_inspection_csv, export_inspection_pdf
 from rag.config import RagPaths
 from rag.generator import answer_question
@@ -173,11 +178,15 @@ def main() -> None:
                 st.error("Image exceeds 25 MB upload limit.")
             else:
                 saved_path, rel_ref = _save_uploaded_bytes(raw, img_file.name, "images")
+                img_bgr, _ = inspect_and_normalize_image(
+                    saved_path, strip_exif_in_place=True
+                )
                 ev_path = UPLOADS_DIR / "evidence" / f"{saved_path.stem}_pred.jpg"
                 dets = detector.predict_image(
                     saved_path,
                     annotated_output_path=ev_path,
                     conf_threshold=conf_threshold,
+                    image_bgr=img_bgr,
                 )
                 insp_id = store.create_inspection(
                     media_type="image",
@@ -331,10 +340,21 @@ def main() -> None:
             loaded = store.get_inspection(exp_id)
             if loaded is not None:
                 insp, preds, guid = loaded
+                manual_obs = store.list_manual_observations(exp_id)
+                wp = compute_municipal_work_plan(
+                    preds,
+                    manual_obs,
+                    rate_card=store.get_rate_card(),
+                    media_type=insp.media_type,
+                )
                 col1, col2 = st.columns(2)
                 with col1:
                     csv_path = export_inspection_csv(
-                        insp, preds, REPORTS_DIR / f"inspection_{exp_id}.csv"
+                        insp,
+                        preds,
+                        REPORTS_DIR / f"inspection_{exp_id}.csv",
+                        manual_observations=manual_obs,
+                        work_plan=wp,
                     )
                     st.download_button(
                         "Download CSV Report",
@@ -344,7 +364,13 @@ def main() -> None:
                     )
                 with col2:
                     pdf_path = export_inspection_pdf(
-                        insp, preds, guid, REPORTS_DIR / f"inspection_{exp_id}.pdf"
+                        insp,
+                        preds,
+                        guid,
+                        REPORTS_DIR / f"inspection_{exp_id}.pdf",
+                        manual_observations=manual_obs,
+                        storage_root=REPO_ROOT / "data",
+                        work_plan=wp,
                     )
                     st.download_button(
                         "Download PDF Report",

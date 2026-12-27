@@ -28,7 +28,7 @@ interface DetectionReviewPanelProps {
   ) => Promise<void>;
   onBulkReview?: (
     status: ReviewStatus,
-    opts?: { minConfidence?: number; maxConfidence?: number }
+    opts?: { minConfidence?: number; maxConfidence?: number; predictionIds?: number[] }
   ) => Promise<void>;
 }
 
@@ -46,6 +46,7 @@ export function DetectionReviewPanel({
   const [draftStatus, setDraftStatus] = useState<ReviewStatus>("pending");
   const [draftNote, setDraftNote] = useState("");
   const [draftCorrectedClass, setDraftCorrectedClass] = useState<string>("");
+  const [checkedIds, setCheckedIds] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -69,6 +70,17 @@ export function DetectionReviewPanel({
       el.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
   }, [selected]);
+
+  // Pre-select clear high-confidence (>=55%) pending detections for optional 1-click batch approval
+  useEffect(() => {
+    const init: Record<number, boolean> = {};
+    for (const p of predictions) {
+      if (normalizeReviewStatus(p.review_status) === "pending" && p.confidence >= 0.55) {
+        init[p.id] = true;
+      }
+    }
+    setCheckedIds(init);
+  }, [predictions]);
 
   const handleSave = useCallback(
     async (nextStatus: ReviewStatus) => {
@@ -157,9 +169,13 @@ export function DetectionReviewPanel({
   const selectedTier =
     selected?.reliability_tier && RELIABILITY_TIER_META[selected.reliability_tier];
 
-  const pendingCount = predictions.filter(
+  const pendingList = predictions.filter(
     (p) => normalizeReviewStatus(p.review_status) === "pending"
-  ).length;
+  );
+  const pendingCount = pendingList.length;
+  const selectedBatchIds = pendingList
+    .filter((p) => checkedIds[p.id])
+    .map((p) => p.id);
 
   return (
     <div className="space-y-4">
@@ -169,22 +185,25 @@ export function DetectionReviewPanel({
             <CardTitle>AI Predictions ({predictions.length})</CardTitle>
             {onBulkReview && pendingCount > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={bulkSaving}
-                  onClick={async () => {
-                    setBulkSaving(true);
-                    try {
-                      await onBulkReview("confirmed", { minConfidence: 0.6 });
-                    } finally {
-                      setBulkSaving(false);
-                    }
-                  }}
-                >
-                  Confirm &gt;=60%
-                </Button>
+                {selectedBatchIds.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={bulkSaving}
+                    onClick={async () => {
+                      setBulkSaving(true);
+                      try {
+                        await onBulkReview("confirmed", {
+                          predictionIds: selectedBatchIds,
+                        });
+                      } finally {
+                        setBulkSaving(false);
+                      }
+                    }}
+                  >
+                    Approve Selected ({selectedBatchIds.length})
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"
@@ -205,9 +224,9 @@ export function DetectionReviewPanel({
             )}
           </div>
           <p className="text-[11px] text-[#94a3b8]">
-            Immutable machine detections. Shortcuts: <span className="font-mono">C</span> Confirm,{" "}
-            <span className="font-mono">R</span> Reject, <span className="font-mono">U</span> Uncertain,{" "}
-            <span className="font-mono">J/K</span> Navigate.
+            Clear detections (&gt;=55%) are pre-ticked — untick any doubtful box or click Approve Selected. Shortcuts:{" "}
+            <span className="font-mono">C</span> Confirm, <span className="font-mono">R</span> Reject,{" "}
+            <span className="font-mono">U</span> Uncertain, <span className="font-mono">J/K</span> Navigate.
           </p>
         </CardHeader>
         <CardContent className="max-h-72 space-y-2 overflow-y-auto">
@@ -216,59 +235,78 @@ export function DetectionReviewPanel({
             const meta = REVIEW_STATUS_META[st];
             const isActive = selected?.id === pred.id;
             const vlmNote = vlmById.get(pred.id);
+            const isPending = st === "pending";
             return (
-              <button
+              <div
                 key={pred.id}
-                ref={(el) => {
-                  itemRefs.current[pred.id] = el;
-                }}
-                type="button"
-                onClick={() => onSelectPrediction(pred.id)}
-                className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8] ${
+                className={`flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors ${
                   isActive
                     ? "border-[#38bdf8] bg-[#172334]"
                     : "border-[#22324a] bg-[#0b111b] hover:bg-[#172334]/50"
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#f1f5f9]">
-                    <span className="font-mono">#{pred.id} {pred.class_name}</span>
-                    {pred.corrected_class_name && (
-                      <span className="rounded bg-[#38bdf8]/15 px-1 font-mono text-[10px] text-[#38bdf8]">
-                        -&gt; {pred.corrected_class_name}
-                      </span>
-                    )}
-                    <span className="font-normal text-[#94a3b8]">
-                      {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
-                    </span>
-                    {pred.track_id !== null && pred.track_id !== undefined && (
-                      <span className="font-mono text-[10px] text-[#94a3b8]">
-                        · Track #{pred.track_id}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
-                    Conf {formatConfidencePercent(pred.confidence)}
-                    {pred.calibrated_precision !== null &&
-                      pred.calibrated_precision !== undefined && (
-                        <span>
-                          {" "}
-                          (val prec ~{(pred.calibrated_precision * 100).toFixed(0)}%)
+                {onBulkReview && isPending && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select prediction #${pred.id} for batch approval`}
+                    checked={Boolean(checkedIds[pred.id])}
+                    onChange={(e) =>
+                      setCheckedIds((prev) => ({
+                        ...prev,
+                        [pred.id]: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 shrink-0 accent-[#10b981]"
+                  />
+                )}
+                <button
+                  ref={(el) => {
+                    itemRefs.current[pred.id] = el;
+                  }}
+                  type="button"
+                  onClick={() => onSelectPrediction(pred.id)}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#f1f5f9]">
+                      <span className="font-mono">#{pred.id} {pred.class_name}</span>
+                      {pred.corrected_class_name && (
+                        <span className="rounded bg-[#38bdf8]/15 px-1 font-mono text-[10px] text-[#38bdf8]">
+                          -&gt; {pred.corrected_class_name}
                         </span>
                       )}
-                    {pred.timestamp_sec !== null && pred.timestamp_sec !== undefined
-                      ? ` · ${formatTimestampSec(pred.timestamp_sec)}`
-                      : ""}
-                  </div>
-                  {vlmNote && (
-                    <div className="mt-1 text-[10px] text-[#38bdf8]">
-                      VLM: {vlmNote.agreement.replaceAll("_", " ")}
-                      {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
+                      <span className="font-normal text-[#94a3b8]">
+                        {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
+                      </span>
+                      {pred.track_id !== null && pred.track_id !== undefined && (
+                        <span className="font-mono text-[10px] text-[#94a3b8]">
+                          · Track #{pred.track_id}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-                <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-              </button>
+                    <div className="mt-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
+                      Conf {formatConfidencePercent(pred.confidence)}
+                      {pred.calibrated_precision !== null &&
+                        pred.calibrated_precision !== undefined && (
+                          <span>
+                            {" "}
+                            (val prec ~{(pred.calibrated_precision * 100).toFixed(0)}%)
+                          </span>
+                        )}
+                      {pred.timestamp_sec !== null && pred.timestamp_sec !== undefined
+                        ? ` · ${formatTimestampSec(pred.timestamp_sec)}`
+                        : ""}
+                    </div>
+                    {vlmNote && (
+                      <div className="mt-1 text-[10px] text-[#38bdf8]">
+                        VLM: {vlmNote.agreement.replaceAll("_", " ")}
+                        {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
+                      </div>
+                    )}
+                  </div>
+                  <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                </button>
+              </div>
             );
           })}
         </CardContent>

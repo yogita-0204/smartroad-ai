@@ -7,11 +7,11 @@ function renderInlineRagTokens(
   text: string,
   onClickTag?: (tag: string) => void
 ) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|\[E\d+\])/g);
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|\[E\d+(?:\s*,\s*E\d+)*\])/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-[#f1f5f9]">
+        <strong key={idx} className="font-semibold text-[#f8fafc]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -28,30 +28,33 @@ function renderInlineRagTokens(
         </em>
       );
     }
-    const tagMatch = /^\[(E\d+)\]$/.exec(part);
-    if (tagMatch) {
-      const tag = tagMatch[1];
-      if (onClickTag) {
-        return (
-          <button
-            key={idx}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClickTag(tag);
-            }}
-            className="mx-0.5 inline-block rounded bg-[#38bdf8]/15 px-1.5 py-0.2 font-mono text-[11px] font-medium text-[#38bdf8] hover:bg-[#38bdf8]/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38bdf8]"
-          >
-            {part}
-          </button>
-        );
-      }
+    if (/^\[E\d+(?:\s*,\s*E\d+)*\]$/.test(part)) {
+      const tags = part.slice(1, -1).split(/\s*,\s*/);
       return (
-        <span
-          key={idx}
-          className="mx-0.5 inline-block rounded bg-[#38bdf8]/15 px-1 py-0.2 font-mono text-[11px] font-medium text-[#38bdf8]"
-        >
-          {part}
+        <span key={idx} className="mx-0.5 inline-flex flex-wrap items-center gap-1">
+          {tags.map((tag) =>
+            onClickTag ? (
+              <button
+                key={tag}
+                type="button"
+                title={`View manual source ${tag}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClickTag(tag);
+                }}
+                className="inline-flex items-center rounded bg-[#38bdf8]/12 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#38bdf8] transition-colors hover:bg-[#38bdf8]/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38bdf8]"
+              >
+                [{tag}]
+              </button>
+            ) : (
+              <span
+                key={tag}
+                className="inline-flex items-center rounded bg-[#38bdf8]/12 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#38bdf8]"
+              >
+                [{tag}]
+              </span>
+            )
+          )}
         </span>
       );
     }
@@ -77,10 +80,12 @@ export function FormattedRagAnswer({
   text,
   onClickCitationTag,
   showCopy = false,
+  compact = false,
 }: {
   text: string;
   onClickCitationTag?: (tag: string) => void;
   showCopy?: boolean;
+  compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const rawLines = text.split(/\r?\n/);
@@ -104,7 +109,12 @@ export function FormattedRagAnswer({
       continue;
     }
 
-    // Markdown table block
+    if (/^([-*_]){3,}$/.test(line)) {
+      blocks.push(<hr key={`hr-${i}`} className="my-3 border-[#1e2d44]" />);
+      i += 1;
+      continue;
+    }
+
     if (line.includes("|") && i + 1 < rawLines.length && isTableSeparator(rawLines[i + 1])) {
       const headers = parseTableCells(line);
       const bodyRows: string[][] = [];
@@ -116,23 +126,23 @@ export function FormattedRagAnswer({
       blocks.push(
         <div
           key={`tbl-${i}`}
-          className="my-2 overflow-x-auto rounded border border-[#22324a] bg-[#0b111b]"
+          className="my-3 overflow-x-auto rounded-lg border border-[#1e2d44] bg-[#080d16]"
         >
-          <table className="w-full text-left text-[11px]">
+          <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#22324a] bg-[#111a28] text-[#f1f5f9]">
+              <tr className="border-b border-[#1e2d44] bg-[#0f1724] text-[#f8fafc]">
                 {headers.map((h, hi) => (
-                  <th key={hi} className="px-2.5 py-1.5 font-semibold">
+                  <th key={hi} className="px-3 py-2 font-semibold">
                     {renderInlineRagTokens(h, onClickCitationTag)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#22324a]">
+            <tbody className="divide-y divide-[#1e2d44]/70">
               {bodyRows.map((row, ri) => (
                 <tr key={ri}>
                   {headers.map((_, ci) => (
-                    <td key={ci} className="px-2.5 py-1.5 text-[#cbd5e1]">
+                    <td key={ci} className="px-3 py-2 text-[#cbd5e1]">
                       {renderInlineRagTokens(row[ci] ?? "", onClickCitationTag)}
                     </td>
                   ))}
@@ -148,7 +158,14 @@ export function FormattedRagAnswer({
     const headingMatch = /^(#{1,6})\s+(.*)$/.exec(line);
     if (headingMatch) {
       blocks.push(
-        <h4 key={`h-${i}`} className="pt-1.5 text-xs font-semibold text-[#f1f5f9]">
+        <h4
+          key={`h-${i}`}
+          className={
+            compact
+              ? "pt-1.5 text-xs font-semibold text-[#f8fafc]"
+              : "pt-3 text-sm font-semibold text-[#f8fafc]"
+          }
+        >
           {renderInlineRagTokens(headingMatch[2].trim(), onClickCitationTag)}
         </h4>
       );
@@ -158,10 +175,8 @@ export function FormattedRagAnswer({
 
     if (line.startsWith("* ") || line.startsWith("- ")) {
       blocks.push(
-        <div key={`b-${i}`} className="flex items-start gap-2 pl-1">
-          <span className="mt-0.5 text-[#38bdf8]" aria-hidden="true">
-            •
-          </span>
+        <div key={`b-${i}`} className="flex items-start gap-2.5 pl-1">
+          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#38bdf8]" aria-hidden="true" />
           <span>{renderInlineRagTokens(line.slice(2).trim(), onClickCitationTag)}</span>
         </div>
       );
@@ -172,8 +187,8 @@ export function FormattedRagAnswer({
     const numMatch = /^(\d+\.)\s+(.*)$/.exec(line);
     if (numMatch) {
       blocks.push(
-        <div key={`n-${i}`} className="flex items-start gap-2 pl-1">
-          <span className="font-mono text-[11px] font-semibold text-[#38bdf8]">
+        <div key={`n-${i}`} className="flex items-start gap-2.5 pl-1">
+          <span className="mt-0.5 font-mono text-xs font-semibold text-[#38bdf8]">
             {numMatch[1]}
           </span>
           <span>{renderInlineRagTokens(numMatch[2].trim(), onClickCitationTag)}</span>
@@ -188,27 +203,33 @@ export function FormattedRagAnswer({
   }
 
   return (
-    <div className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#cbd5e1]">
+    <div
+      className={
+        compact
+          ? "mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#cbd5e1]"
+          : "mt-3 space-y-2.5 text-[14px] leading-7 text-[#cbd5e1]"
+      }
+    >
+      {blocks}
       {showCopy && text.trim() && (
-        <div className="flex justify-end">
+        <div className="pt-2">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               void handleCopy();
             }}
-            className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#0b111b] px-2 py-0.5 text-[10px] text-[#94a3b8] hover:text-[#f1f5f9]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#080d16] px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:border-[#324869] hover:text-[#f8fafc]"
           >
             {copied ? (
-              <Check className="h-3 w-3 text-[#34d399]" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
             ) : (
-              <Copy className="h-3 w-3" aria-hidden="true" />
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            {copied ? "Copied" : "Copy checklist"}
+            {copied ? "Copied answer" : "Copy answer"}
           </button>
         </div>
       )}
-      {blocks}
     </div>
   );
 }

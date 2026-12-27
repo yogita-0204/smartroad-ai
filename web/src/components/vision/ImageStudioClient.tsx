@@ -45,6 +45,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
 import { BoundingBoxCanvas } from "@/components/vision/BoundingBoxCanvas";
 import { DetectionReviewPanel } from "@/components/vision/DetectionReviewPanel";
+import { MunicipalWorkPlanCard } from "@/components/inspections/MunicipalWorkPlanCard";
 
 export function ImageStudioClient() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -57,8 +58,8 @@ export function ImageStudioClient() {
   const [batchResults, setBatchResults] = useState<
     Array<{ id: number; name: string; count: number; duplicateOf?: number | null }>
   >([]);
-  const [confThreshold, setConfThreshold] = useState(0.25);
-  const [useTiling, setUseTiling] = useState(false);
+  const [confThreshold, setConfThreshold] = useState(0.22);
+  const [useTiling, setUseTiling] = useState(true);
   const [crossClassNms, setCrossClassNms] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
   const [corridorId, setCorridorId] = useState("");
@@ -204,7 +205,7 @@ export function ImageStudioClient() {
 
   async function handleBulkReview(
     status: ReviewStatus,
-    opts?: { minConfidence?: number; maxConfidence?: number }
+    opts?: { minConfidence?: number; maxConfidence?: number; predictionIds?: number[] }
   ) {
     if (!detail) return;
     await bulkUpdateDetectionReviews(detail.inspection.id, status, opts);
@@ -451,40 +452,48 @@ export function ImageStudioClient() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <input
+                  id="img-corridor-id"
+                  name="corridor_id"
                   type="text"
                   value={corridorId}
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setCorridorId(e.target.value)}
                   placeholder="Corridor (e.g., NH-48)"
                   aria-label="Corridor ID"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
                 />
                 <input
+                  id="img-chainage"
+                  name="chainage"
                   type="text"
                   value={chainage}
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setChainage(e.target.value)}
                   placeholder="Chainage (KM 12+400)"
                   aria-label="Chainage"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
                 />
                 <input
+                  id="img-inspector-name"
+                  name="inspector_name"
                   type="text"
                   value={inspectorName}
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setInspectorName(e.target.value)}
                   placeholder="Inspector name"
                   aria-label="Inspector name"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
                 />
                 <select
+                  id="img-surface-condition"
+                  name="surface_condition"
                   value={surfaceCondition}
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setSurfaceCondition(e.target.value)}
                   aria-label="Surface condition"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
                 >
                   <option value="">Surface condition...</option>
                   <option value="dry">Dry</option>
@@ -493,11 +502,13 @@ export function ImageStudioClient() {
                   <option value="patched">Previously patched</option>
                 </select>
                 <select
+                  id="img-triage-priority"
+                  name="triage_priority"
                   value={triagePriority}
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setTriagePriority(e.target.value)}
                   aria-label="Crew triage priority"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9] sm:col-span-2 lg:col-span-2"
                 >
                   <option value="">Triage queue...</option>
                   <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
@@ -540,7 +551,7 @@ export function ImageStudioClient() {
                       className="accent-[#38bdf8]"
                     />
                     <span>
-                      Enhanced Small-Crack Scan (Road-ROI 2-Tile: +16% val recall, ~-11% precision trade-off)
+                      Dense Pothole &amp; Small-Crack Scan (Road-ROI 2-Tile w/ Duplicate Suppression — catches small &amp; dense potholes)
                     </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-2">
@@ -940,6 +951,10 @@ export function ImageStudioClient() {
               onSaveReview={handleSaveReview}
               onBulkReview={handleBulkReview}
             />
+          </div>
+
+          <div className="xl:col-span-12">
+            <MunicipalWorkPlanCard detail={detail} onUpdated={applyInspectionDetail} />
           </div>
         </div>
       ) : (

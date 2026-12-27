@@ -40,6 +40,7 @@ test("buildInspectionFilterQuery builds clean URL query parameters", () => {
     mediaType: "video",
     damageClass: "D40",
     reviewStatus: "confirmed",
+    repairStatus: "resolved",
     dateFrom: "2026-12-01",
     dateTo: "2026-12-15",
     limit: 50,
@@ -49,6 +50,7 @@ test("buildInspectionFilterQuery builds clean URL query parameters", () => {
   assert.equal(params.get("media_type"), "video");
   assert.equal(params.get("damage_class"), "D40");
   assert.equal(params.get("review_status"), "confirmed");
+  assert.equal(params.get("repair_status"), "resolved");
   assert.equal(params.get("date_from"), "2026-12-01");
   assert.equal(params.get("date_to"), "2026-12-15");
   assert.equal(params.get("limit"), "50");

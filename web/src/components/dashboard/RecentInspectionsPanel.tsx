@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, Clock, FileText, Video, ImageIcon } from "lucide-react";
+import { ArrowRight, ImageIcon, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -10,156 +10,175 @@ import {
 } from "@/components/ui/card";
 import type { DashboardSummary } from "@/types/api";
 
+function getTriageBadge(priority?: string) {
+  const norm = (priority || "").toLowerCase();
+  if (!norm || norm === "normal") return null;
+  if (norm.includes("immediate") || norm.includes("high")) {
+    return <Badge variant="danger">{priority}</Badge>;
+  }
+  return <Badge variant="warning">{priority}</Badge>;
+}
+
 export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary }) {
-  const { services, recent_inspections } = summary;
+  const { recent_inspections } = summary;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Recent Inspections</CardTitle>
-            <CardDescription>
-              Latest inspection records persisted in local SQLite
-            </CardDescription>
-          </div>
-          <Link
-            href="/inspections"
-            className="text-xs font-medium text-[#38bdf8] hover:underline"
+    <Card>
+      <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle>Recent Road Inspections</CardTitle>
+          <CardDescription className="mt-1">
+            Latest photo and dashcam inspections saved in your workspace. Open any item to inspect bounding boxes, confirm defects, or download crew PDF/CSV reports.
+          </CardDescription>
+        </div>
+        <Link
+          href="/inspections"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#38bdf8] hover:underline"
+        >
+          View full archive ({summary.total_inspections})
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </CardHeader>
+
+      <CardContent>
+        {recent_inspections.length === 0 ? (
+          <div
+            role="status"
+            className="rounded-lg border border-dashed border-[#1e2d44] bg-[#080d16]/70 p-8 text-center"
           >
-            View all
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {recent_inspections.length === 0 ? (
-            <div
-              role="status"
-              className="rounded-md border border-dashed border-[#22324a] bg-[#0b111b]/60 p-6 text-center"
-            >
-              <p className="text-sm font-medium text-[#f1f5f9]">
-                No inspections saved in SQLite yet
-              </p>
-              <p className="mt-1 text-xs text-[#94a3b8]">
-                Once `models/best.pt` is loaded, new image and video inspections
-                will appear here with verification status counts.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#22324a] text-[#94a3b8]">
-                    <th className="py-2 pr-3 font-medium">ID</th>
-                    <th className="py-2 pr-3 font-medium">Media</th>
-                    <th className="py-2 pr-3 font-medium">Detections</th>
-                    <th className="py-2 pr-3 font-medium">Verification</th>
-                    <th className="py-2 font-medium">Created (UTC)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#22324a]">
-                  {recent_inspections.map((row) => (
-                    <tr key={row.id} className="hover:bg-[#172334]/40">
-                      <td className="py-2.5 pr-3 font-mono text-[#f1f5f9]">
+            <p className="text-sm font-medium text-[#f1f5f9]">
+              No inspections recorded yet
+            </p>
+            <p className="mt-1 text-xs text-[#94a3b8]">
+              Use &ldquo;Inspect Road Photo&rdquo; or &ldquo;Analyze Survey Video&rdquo; above to create your first saved inspection.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#1e2d44] text-[#94a3b8]">
+                  <th className="py-2.5 pr-4 font-medium">Inspection</th>
+                  <th className="py-2.5 pr-4 font-medium">Road / Priority</th>
+                  <th className="py-2.5 pr-4 font-medium">AI Findings</th>
+                  <th className="py-2.5 pr-4 font-medium">Review Progress</th>
+                  <th className="hidden py-2.5 pr-4 font-medium xl:table-cell">Recorded (UTC)</th>
+                  <th className="py-2.5 text-right font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1e2d44]/70">
+                {recent_inspections.map((row) => {
+                  const total = Math.max(row.prediction_count, 1);
+                  const reviewedCount = Math.max(
+                    0,
+                    row.prediction_count - row.pending_count
+                  );
+                  const reviewedPct =
+                    row.prediction_count > 0
+                      ? Math.round((reviewedCount / total) * 100)
+                      : 0;
+                  const isVideo = row.media_type === "video";
+
+                  return (
+                    <tr
+                      key={row.id}
+                      className="transition-colors hover:bg-[#162234]/45"
+                    >
+                      <td className="py-3.5 pr-4">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1e2d44] bg-[#080d16] text-[#38bdf8]">
+                            {isVideo ? (
+                              <Video className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/inspections/${row.id}`}
+                                className="font-mono text-xs font-semibold text-[#f8fafc] hover:text-[#38bdf8]"
+                              >
+                                #{row.id}
+                              </Link>
+                              <span className="rounded bg-[#162234] px-1.5 py-0.5 text-[10px] font-medium text-[#cbd5e1]">
+                                {isVideo ? "Video" : "Photo"}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 max-w-[170px] truncate text-[11px] text-[#94a3b8] xl:max-w-[240px]">
+                              {row.media_ref}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 pr-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {row.repair_status === "resolved" ? (
+                            <Badge variant="success">Resolved</Badge>
+                          ) : (
+                            getTriageBadge(row.triage_priority)
+                          )}
+                          {row.corridor_id ? (
+                            <span className="font-mono text-[11px] text-[#cbd5e1]">
+                              {row.corridor_id}
+                            </span>
+                          ) : !row.triage_priority && row.repair_status !== "resolved" ? (
+                            <span className="text-[#64748b]">—</span>
+                          ) : null}
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 pr-4 whitespace-nowrap font-mono text-xs text-[#f1f5f9] tabular-nums">
+                        {row.prediction_count} boxes
+                      </td>
+
+                      <td className="py-3.5 pr-4">
+                        {row.prediction_count === 0 ? (
+                          <span className="text-[11px] text-[#64748b]">
+                            0 AI detections
+                          </span>
+                        ) : (
+                          <div className="w-28 space-y-1.5 xl:w-36">
+                            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                              <span className="text-[#34d399]">
+                                {row.confirmed_count} conf
+                              </span>
+                              <span className="text-[#fbbf24]">
+                                {row.pending_count} pend
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#080d16]">
+                              <div
+                                className="h-full rounded-full bg-[#10b981]"
+                                style={{ width: `${reviewedPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="hidden py-3.5 pr-4 font-mono text-[11px] text-[#94a3b8] tabular-nums xl:table-cell">
+                        {row.created_at.slice(0, 16).replace("T", " ")}
+                      </td>
+
+                      <td className="py-3.5 text-right">
                         <Link
                           href={`/inspections/${row.id}`}
-                          className="text-[#38bdf8] hover:underline"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#1e2d44] bg-[#162234] px-2.5 py-1.5 text-xs font-medium text-[#f1f5f9] transition-colors hover:border-[#38bdf8]/50 hover:text-[#38bdf8]"
                         >
-                          #{row.id}
+                          Open & Review
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
                         </Link>
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <span className="inline-flex items-center gap-1.5 text-[#f1f5f9]">
-                          {row.media_type === "video" ? (
-                            <Video className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
-                          ) : (
-                            <ImageIcon className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
-                          )}
-                          <span className="font-mono text-[11px] text-[#94a3b8]">
-                            {row.media_ref}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono tabular-nums">
-                        {row.prediction_count}
-                      </td>
-                      <td className="py-2.5 pr-3 tabular-nums">
-                        <span className="text-[#34d399]">{row.confirmed_count} confirmed</span>
-                        <span className="text-[#64748b]"> / </span>
-                        <span className="text-[#fbbf24]">{row.pending_count} pending</span>
-                      </td>
-                      <td className="py-2.5 font-mono text-[11px] text-[#94a3b8]">
-                        {row.created_at.slice(0, 19).replace("T", " ")}
-                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Model & RAG Service Status</CardTitle>
-          <CardDescription>
-            Live readiness reported by FastAPI /dashboard/summary
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-xs">
-          <div className="flex items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] p-3">
-            <div>
-              <div className="font-medium text-[#f1f5f9]">YOLO11n Detector</div>
-              <div className="text-[11px] text-[#94a3b8]">models/best.pt</div>
-            </div>
-            {services.weights_ready ? (
-              <Badge variant="success">
-                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                Ready
-              </Badge>
-            ) : (
-              <Badge variant="warning">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                Awaiting Kaggle
-              </Badge>
-            )}
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-
-          <div className="flex items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] p-3">
-            <div>
-              <div className="font-medium text-[#f1f5f9]">FAISS Vector Index</div>
-              <div className="text-[11px] text-[#94a3b8]">
-                {services.doc_count} docs · {services.chunk_count} chunks
-              </div>
-            </div>
-            {services.rag_index_ready ? (
-              <Badge variant="success">
-                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                Ready
-              </Badge>
-            ) : (
-              <Badge variant="danger">Not built</Badge>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] p-3">
-            <div>
-              <div className="font-medium text-[#f1f5f9]">Gemini Synthesis</div>
-              <div className="text-[11px] text-[#94a3b8]">
-                Server-side .env credential
-              </div>
-            </div>
-            {services.llm_configured ? (
-              <Badge variant="success">
-                <FileText className="h-3 w-3" aria-hidden="true" />
-                Configured
-              </Badge>
-            ) : (
-              <Badge variant="warning">Key missing</Badge>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

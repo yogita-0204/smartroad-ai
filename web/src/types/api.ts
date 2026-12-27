@@ -12,6 +12,7 @@ export interface RecentInspectionRow {
   media_ref: string;
   corridor_id?: string;
   triage_priority?: string;
+  repair_status?: string;
   created_at: string;
   inspector_note: string;
   prediction_count: number;
@@ -43,6 +44,8 @@ export interface HumanAgreementStats {
 
 export interface DashboardSummary {
   total_inspections: number;
+  open_repair_count?: number;
+  resolved_repair_count?: number;
   total_detections: number;
   total_guidance_queries: number;
   manual_observation_count?: number;
@@ -154,6 +157,64 @@ export interface InspectionSummary {
   pending_count?: number;
   classes_detected?: string[];
   guidance_count?: number;
+  repair_status?: "open" | "resolved" | string;
+  resolved_at?: string | null;
+  resolution_note?: string;
+  has_after_image?: boolean;
+}
+
+export interface MunicipalRateCard {
+  currency: string;
+  agency_name: string;
+  cost_per_pothole: number;
+  cost_per_alligator_patch: number;
+  cost_per_linear_crack: number;
+  minutes_per_pothole: number;
+  minutes_per_alligator_patch: number;
+  minutes_per_linear_crack: number;
+  crew_size_pothole: number;
+  crew_size_structural: number;
+  updated_at?: string | null;
+}
+
+export interface MunicipalRepairAction {
+  class_code: string;
+  title: string;
+  count: number;
+  urgency: string;
+  method: string;
+  equipment: string[];
+  manual_ref: string;
+}
+
+export interface MunicipalWorkPlan {
+  basis: "confirmed" | "pending_preview" | string;
+  video_track_deduped?: boolean;
+  confirmed_counts: Record<string, number>;
+  active_counts: Record<string, number>;
+  confirmed_total: number;
+  active_total: number;
+  pending_count: number;
+  triage_level: "immediate" | "scheduled" | "routine" | "clean" | string;
+  triage_label: string;
+  triage_reason: string;
+  advisory_notice: string;
+  repair_actions: MunicipalRepairAction[];
+  rates_configured: boolean;
+  currency: string;
+  agency_name: string;
+  estimated_cost: number | null;
+  estimated_hours: number | null;
+  estimated_minutes: number | null;
+  recommended_crew_size: number | null;
+}
+
+export interface AfterDetectionItem {
+  class_id: number;
+  class_name: string;
+  confidence: number;
+  bbox_xyxy: number[];
+  status?: "pending" | "confirmed" | "false_positive" | string;
 }
 
 export interface RagCitation {
@@ -221,6 +282,10 @@ export interface InspectionDetail {
     gps_scope_note?: string | null;
   };
   duplicate_of_id?: number | null;
+  after_quality?: QualityReport;
+  after_detections?: AfterDetectionItem[];
+  after_evidence_ref?: string | null;
+  work_plan?: MunicipalWorkPlan;
 }
 
 export interface VideoMetrics {

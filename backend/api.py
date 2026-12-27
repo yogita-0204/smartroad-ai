@@ -29,6 +29,9 @@ from backend.schemas import (
     InspectionSummaryOut,
     ManualObservationIn,
     ManualObservationOut,
+    MunicipalRateCardIn,
+    MunicipalRateCardOut,
+    AfterDetectionStatusIn,
     PredictionOut,
     RagAskIn,
     RagAskOut,
@@ -64,6 +67,7 @@ from inspection.models import (
     PredictionRecord,
     build_inspection_rag_context,
     build_inspection_retrieval_query,
+    compute_municipal_work_plan,
     effective_confirmed_class,
     validate_damage_class,
     validate_review_status,
@@ -211,6 +215,16 @@ def _parse_json_dict(raw: str | None) -> dict:
         return {}
 
 
+def _parse_json_list(raw: str | None) -> list[dict]:
+    if not raw:
+        return []
+    try:
+        val = json.loads(raw)
+        return val if isinstance(val, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
 def _to_detail_schema(
     insp: InspectionRecord,
     preds: list[PredictionRecord],
@@ -218,6 +232,7 @@ def _to_detail_schema(
     manual_obs: list[ManualObservationRecord] | None = None,
     latest_vlm: dict | None = None,
     duplicate_of_id: int | None = None,
+    rate_card: dict | None = None,
 ) -> InspectionDetailOut:
     manual_list = manual_obs or []
     pred_items = [
@@ -323,6 +338,15 @@ def _to_detail_schema(
         effective_confirmed_class(p) for p in preds if p.review_status != "rejected"
     } | {m.class_name for m in manual_list}
 
+    after_dets = _parse_json_list(insp.after_detections_json)
+    after_quality = _parse_json_dict(insp.after_quality_json)
+    work_plan = compute_municipal_work_plan(
+        preds,
+        manual_list,
+        rate_card=rate_card,
+        media_type=insp.media_type,
+    )
+
     return InspectionDetailOut(
         inspection=InspectionSummaryOut(
             id=insp.id,
@@ -342,6 +366,10 @@ def _to_detail_schema(
             pending_count=status_counts["pending"],
             classes_detected=sorted(detected_classes),
             guidance_count=len(guidance),
+            repair_status=insp.repair_status or "open",
+            resolved_at=insp.resolved_at,
+            resolution_note=insp.resolution_note,
+            has_after_image=bool(insp.after_image_path),
         ),
         predictions=pred_items,
         manual_observations=manual_items,
@@ -352,6 +380,12 @@ def _to_detail_schema(
         latest_vlm=latest_vlm,
         exif=_parse_json_dict(insp.exif_json),
         duplicate_of_id=duplicate_of_id,
+        after_quality=after_quality,
+        after_detections=after_dets,
+        after_evidence_ref=(
+            Path(insp.after_evidence_path).name if insp.after_evidence_path else None
+        ),
+        work_plan=work_plan,
     )
 
 
@@ -410,7 +444,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "http://127.0.0.1:3000",
         ],
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
 
@@ -450,6 +484,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         ]
         return DashboardSummaryOut(
             total_inspections=agg["total_inspections"],
+            open_repair_count=agg.get("open_repair_count", 0),
+            resolved_repair_count=agg.get("resolved_repair_count", 0),
             total_detections=agg["total_detections"],
             total_guidance_queries=agg["total_guidance_queries"],
             manual_observation_count=agg["manual_observation_count"],
@@ -478,18 +514,20 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         calibration_profile = load_calibration_profile()
         dataset_summary = None
         ds_paths = DatasetPaths()
-        prefer_v2 = bool(
-            isinstance(training_metrics, dict)
-            and "v2" in str(training_metrics.get("model", "")).lower()
-        )
-        ds_candidates = (
-            [
+        model_tag = str(training_metrics.get("model", "")).lower() if isinstance(training_metrics, dict) else ""
+        if "v3" in model_tag:
+            ds_candidates = [
+                ds_paths.yolo_dataset_dir.parent / "rdd2022_yolo_v3" / "dataset_summary.json",
                 ds_paths.yolo_dataset_dir.parent / "rdd2022_yolo_v2" / "dataset_summary.json",
                 ds_paths.yolo_dataset_dir / "dataset_summary.json",
             ]
-            if prefer_v2
-            else [ds_paths.yolo_dataset_dir / "dataset_summary.json"]
-        )
+        elif "v2" in model_tag:
+            ds_candidates = [
+                ds_paths.yolo_dataset_dir.parent / "rdd2022_yolo_v2" / "dataset_summary.json",
+                ds_paths.yolo_dataset_dir / "dataset_summary.json",
+            ]
+        else:
+            ds_candidates = [ds_paths.yolo_dataset_dir / "dataset_summary.json"]
         for ds_path in ds_candidates:
             if ds_path.exists():
                 try:
@@ -619,7 +657,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
 
         loaded = svc.store.get_inspection(insp_id)
         assert loaded is not None
-        return _to_detail_schema(*loaded, manual_obs=[], latest_vlm=None, duplicate_of_id=dup_id)
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=[],
+            latest_vlm=None,
+            duplicate_of_id=dup_id,
+            rate_card=svc.store.get_rate_card(),
+        )
 
     @app.post("/detect/video", response_model=VideoInspectionOut)
     def detect_video(
@@ -722,7 +766,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         loaded = svc.store.get_inspection(insp_id)
         assert loaded is not None
         return VideoInspectionOut(
-            detail=_to_detail_schema(*loaded, manual_obs=[], latest_vlm=None, duplicate_of_id=dup_id),
+            detail=_to_detail_schema(
+                *loaded,
+                manual_obs=[],
+                latest_vlm=None,
+                duplicate_of_id=dup_id,
+                rate_card=svc.store.get_rate_card(),
+            ),
             metrics=VideoMetricsOut(
                 **video_metrics_dict,
                 blurry_frames=m.blurry_frames,
@@ -1046,6 +1096,15 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             svc.retriever = None
         return meta
 
+    @app.get("/municipal/rate-card", response_model=MunicipalRateCardOut)
+    def get_municipal_rate_card() -> MunicipalRateCardOut:
+        return MunicipalRateCardOut(**svc.store.get_rate_card())
+
+    @app.put("/municipal/rate-card", response_model=MunicipalRateCardOut)
+    def update_municipal_rate_card(body: MunicipalRateCardIn) -> MunicipalRateCardOut:
+        saved = svc.store.save_rate_card(body.model_dump())
+        return MunicipalRateCardOut(**saved)
+
     @app.get("/inspections", response_model=list[InspectionSummaryOut])
     def list_inspections(
         limit: int = Query(default=50, ge=1, le=200),
@@ -1056,6 +1115,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         review_status: str | None = Query(
             default=None, pattern="^(pending|confirmed|rejected|uncertain)$"
         ),
+        repair_status: str | None = Query(default=None, pattern="^(open|resolved)$"),
         date_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
         date_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     ) -> list[InspectionSummaryOut]:
@@ -1064,6 +1124,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             media_type=media_type,
             damage_class=damage_class,
             review_status=review_status,
+            repair_status=repair_status,
             date_from=date_from,
             date_to=date_to,
             limit=limit,
@@ -1078,7 +1139,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Inspection not found.")
         manual_obs = svc.store.list_manual_observations(inspection_id)
         latest_vlm = svc.store.get_latest_vlm_verification(inspection_id)
-        return _to_detail_schema(*loaded, manual_obs=manual_obs, latest_vlm=latest_vlm)
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=manual_obs,
+            latest_vlm=latest_vlm,
+            rate_card=svc.store.get_rate_card(),
+        )
 
     @app.patch("/inspections/{inspection_id}")
     def update_inspection_note(
@@ -1120,12 +1186,127 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             min_confidence=body.min_confidence,
             max_confidence=body.max_confidence,
             only_pending=body.only_pending,
+            prediction_ids=body.prediction_ids,
         )
         return {
             "updated_count": count,
             "inspection_id": inspection_id,
             "status": clean_status,
         }
+
+    @app.post("/inspections/{inspection_id}/verify-repair", response_model=InspectionDetailOut)
+    def verify_after_repair(
+        inspection_id: int,
+        file: UploadFile = File(...),
+        resolution_note: str = Form(default=""),
+        conf_threshold: float = Form(default=0.25, ge=0.05, le=0.95),
+        mark_resolved: bool = Form(default=True),
+    ) -> InspectionDetailOut:
+        """Upload an After-Repair photo, check for remaining defects, and mark ticket resolved."""
+        if svc.store.get_inspection(inspection_id) is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        detector = svc.get_detector()
+        uploads_dir = svc.storage_root / "uploads"
+        saved_path, rel_ref, _sha256, _orig_name = _safe_save_upload(
+            file, uploads_dir / "after", ALLOWED_IMAGE_EXTENSIONS, MAX_IMAGE_BYTES
+        )
+        ev_path = uploads_dir / "evidence" / f"{saved_path.stem}_after_pred.jpg"
+        try:
+            with svc.cv_semaphore:
+                validate_image_file(saved_path)
+                img_bgr, _ = inspect_and_normalize_image(
+                    saved_path, strip_exif_in_place=True
+                )
+                quality_report = assess_image_quality(img_bgr).to_dict()
+                dets = detector.predict_image(
+                    saved_path,
+                    annotated_output_path=ev_path,
+                    conf_threshold=conf_threshold,
+                    use_tiling=True,
+                    image_bgr=img_bgr,
+                )
+        except ValueError as exc:
+            saved_path.unlink(missing_ok=True)
+            ev_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            saved_path.unlink(missing_ok=True)
+            ev_path.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=500, detail=f"After-repair verification failed: {type(exc).__name__}"
+            ) from exc
+
+        det_dicts = [
+            {
+                "class_id": d.class_id,
+                "class_name": d.class_name,
+                "confidence": d.confidence,
+                "bbox_xyxy": list(d.bbox_xyxy),
+                "status": "pending",
+            }
+            for d in dets
+        ]
+        svc.store.record_after_repair_verification(
+            inspection_id=inspection_id,
+            after_image_path=rel_ref,
+            after_evidence_path=str(ev_path),
+            quality_meta=quality_report,
+            after_detections=det_dicts,
+            resolution_note=resolution_note,
+            mark_resolved=mark_resolved,
+        )
+        loaded = svc.store.get_inspection(inspection_id)
+        assert loaded is not None
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=svc.store.list_manual_observations(inspection_id),
+            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
+            rate_card=svc.store.get_rate_card(),
+        )
+
+    @app.post("/inspections/{inspection_id}/reopen", response_model=InspectionDetailOut)
+    def reopen_inspection_ticket(
+        inspection_id: int,
+        note: str = Query(default="", max_length=500),
+    ) -> InspectionDetailOut:
+        ok = svc.store.reopen_inspection(inspection_id, note=note)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        loaded = svc.store.get_inspection(inspection_id)
+        assert loaded is not None
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=svc.store.list_manual_observations(inspection_id),
+            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
+            rate_card=svc.store.get_rate_card(),
+        )
+
+    @app.patch("/inspections/{inspection_id}/after-detections/{det_index}", response_model=InspectionDetailOut)
+    def update_after_detection_review(
+        inspection_id: int,
+        det_index: int,
+        body: AfterDetectionStatusIn,
+    ) -> InspectionDetailOut:
+        try:
+            updated = svc.store.update_after_detection_status(
+                inspection_id=inspection_id,
+                det_index=det_index,
+                status=body.status,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except IndexError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        loaded = svc.store.get_inspection(inspection_id)
+        assert loaded is not None
+        return _to_detail_schema(
+            *loaded,
+            manual_obs=svc.store.list_manual_observations(inspection_id),
+            latest_vlm=svc.store.get_latest_vlm_verification(inspection_id),
+            rate_card=svc.store.get_rate_card(),
+        )
 
     @app.delete("/inspections/{inspection_id}")
     def delete_inspection(inspection_id: int) -> dict:
@@ -1134,12 +1315,19 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         if deleted is None:
             raise HTTPException(status_code=404, detail="Inspection not found.")
         uploads_root = (svc.storage_root / "uploads").resolve()
-        for rel in [deleted.get("file_path"), deleted.get("browser_preview_path")]:
+        for rel in [
+            deleted.get("file_path"),
+            deleted.get("browser_preview_path"),
+            deleted.get("after_image_path"),
+        ]:
             if rel:
                 cand = (uploads_root / str(rel)).resolve()
                 if uploads_root in cand.parents and cand.is_file():
                     cand.unlink(missing_ok=True)
-        for ev in deleted.get("evidence_paths", []) or []:
+        ev_all = list(deleted.get("evidence_paths", []) or [])
+        if deleted.get("after_evidence_path"):
+            ev_all.append(deleted["after_evidence_path"])
+        for ev in ev_all:
             ev_p = Path(str(ev))
             if ev_p.is_file() and uploads_root in ev_p.resolve().parents:
                 ev_p.unlink(missing_ok=True)
@@ -1177,6 +1365,29 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             if uploads_root in cand.parents and cand.is_file():
                 return FileResponse(path=str(cand), media_type="video/mp4")
         resolved = _resolve_upload_child(Path(insp.file_path))
+        return FileResponse(path=str(resolved))
+
+    @app.get("/media/inspections/{inspection_id}/after-source")
+    def get_inspection_after_source(inspection_id: int) -> FileResponse:
+        loaded = svc.store.get_inspection(inspection_id)
+        if loaded is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        insp, _, _ = loaded
+        if not insp.after_image_path:
+            raise HTTPException(status_code=404, detail="After-repair image not uploaded.")
+        resolved = _resolve_upload_child(Path(insp.after_image_path))
+        return FileResponse(path=str(resolved))
+
+    @app.get("/media/inspections/{inspection_id}/after-evidence")
+    def get_inspection_after_evidence(inspection_id: int) -> FileResponse:
+        loaded = svc.store.get_inspection(inspection_id)
+        if loaded is None:
+            raise HTTPException(status_code=404, detail="Inspection not found.")
+        insp, _, _ = loaded
+        if not insp.after_evidence_path:
+            raise HTTPException(status_code=404, detail="After-repair evidence not available.")
+        fname = Path(insp.after_evidence_path).name
+        resolved = _resolve_upload_child(Path("evidence") / fname)
         return FileResponse(path=str(resolved))
 
     @app.get("/media/inspections/{inspection_id}/evidence/{filename}")
@@ -1331,6 +1542,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         os.close(fd)
         tmp_path = Path(tmp_name)
         background_tasks.add_task(tmp_path.unlink, missing_ok=True)
+        work_plan = compute_municipal_work_plan(
+            preds,
+            manual_obs,
+            rate_card=svc.store.get_rate_card(),
+            media_type=insp.media_type,
+        )
 
         if format == "csv":
             export_inspection_csv(
@@ -1338,6 +1555,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 preds,
                 tmp_path,
                 manual_observations=manual_obs,
+                work_plan=work_plan,
             )
             return FileResponse(
                 path=str(tmp_path),
@@ -1353,6 +1571,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 manual_observations=manual_obs,
                 vlm_verification=latest_vlm,
                 heuristic_events=events,
+                work_plan=work_plan,
             )
             return FileResponse(
                 path=str(tmp_path),
@@ -1369,6 +1588,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             vlm_verification=latest_vlm,
             heuristic_events=events,
             storage_root=svc.storage_root,
+            work_plan=work_plan,
         )
         return FileResponse(
             path=str(tmp_path),

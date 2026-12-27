@@ -72,6 +72,10 @@ class InspectionSummaryOut(BaseModel):
     pending_count: int = 0
     classes_detected: list[str] = Field(default_factory=list)
     guidance_count: int = 0
+    repair_status: str = "open"
+    resolved_at: str | None = None
+    resolution_note: str = ""
+    has_after_image: bool = False
 
 
 class GuidanceHistoryOut(BaseModel):
@@ -111,6 +115,10 @@ class InspectionDetailOut(BaseModel):
     latest_vlm: dict | None = None
     exif: dict = Field(default_factory=dict)
     duplicate_of_id: int | None = None
+    after_quality: dict = Field(default_factory=dict)
+    after_detections: list[dict] = Field(default_factory=list)
+    after_evidence_ref: str | None = None
+    work_plan: dict = Field(default_factory=dict)
 
 
 class VideoMetricsOut(BaseModel):
@@ -155,6 +163,28 @@ class BulkReviewUpdateIn(BaseModel):
     min_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     max_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     only_pending: bool = True
+    prediction_ids: list[int] | None = None
+
+
+class MunicipalRateCardIn(BaseModel):
+    currency: str = Field(default="INR", max_length=12)
+    agency_name: str = Field(default="", max_length=120)
+    cost_per_pothole: float = Field(default=0.0, ge=0.0)
+    cost_per_alligator_patch: float = Field(default=0.0, ge=0.0)
+    cost_per_linear_crack: float = Field(default=0.0, ge=0.0)
+    minutes_per_pothole: float = Field(default=0.0, ge=0.0)
+    minutes_per_alligator_patch: float = Field(default=0.0, ge=0.0)
+    minutes_per_linear_crack: float = Field(default=0.0, ge=0.0)
+    crew_size_pothole: int = Field(default=0, ge=0, le=100)
+    crew_size_structural: int = Field(default=0, ge=0, le=100)
+
+
+class MunicipalRateCardOut(MunicipalRateCardIn):
+    updated_at: str | None = None
+
+
+class AfterDetectionStatusIn(BaseModel):
+    status: str = Field(..., pattern="^(confirmed|false_positive|pending)$")
 
 
 class InspectionNoteUpdateIn(BaseModel):
@@ -199,6 +229,7 @@ class RecentInspectionRowOut(BaseModel):
     media_ref: str
     corridor_id: str = ""
     triage_priority: str = ""
+    repair_status: str = "open"
     created_at: str
     inspector_note: str
     prediction_count: int
@@ -217,6 +248,8 @@ class ServiceReadinessOut(BaseModel):
 
 class DashboardSummaryOut(BaseModel):
     total_inspections: int
+    open_repair_count: int = 0
+    resolved_repair_count: int = 0
     total_detections: int
     total_guidance_queries: int
     manual_observation_count: int = 0

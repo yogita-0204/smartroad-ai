@@ -29,6 +29,7 @@ const INITIAL_FILTERS: InspectionFilterParams = {
   mediaType: "",
   damageClass: "",
   reviewStatus: "",
+  repairStatus: "",
   dateFrom: "",
   dateTo: "",
   limit: 50,
@@ -43,6 +44,7 @@ function readFiltersFromUrl(): InspectionFilterParams {
     mediaType: (qs.get("media_type") as "" | "image" | "video") ?? "",
     damageClass: (qs.get("damage_class") as "" | "D00" | "D10" | "D20" | "D40") ?? "",
     reviewStatus: (qs.get("review_status") as "" | "pending" | "confirmed" | "rejected" | "uncertain") ?? "",
+    repairStatus: (qs.get("repair_status") as "" | "open" | "resolved") ?? "",
     dateFrom: qs.get("date_from") ?? "",
     dateTo: qs.get("date_to") ?? "",
     limit: 50,
@@ -65,6 +67,7 @@ export function InspectionsManagerClient() {
     if (f.mediaType) params.set("media_type", f.mediaType);
     if (f.damageClass) params.set("damage_class", f.damageClass);
     if (f.reviewStatus) params.set("review_status", f.reviewStatus);
+    if (f.repairStatus) params.set("repair_status", f.repairStatus);
     if (f.dateFrom) params.set("date_from", f.dateFrom);
     if (f.dateTo) params.set("date_to", f.dateTo);
     const qs = params.toString();
@@ -126,16 +129,51 @@ export function InspectionsManagerClient() {
     }
   }
 
+  function switchRepairTab(nextStatus: "" | "open" | "resolved") {
+    const next = { ...filters, repairStatus: nextStatus, offset: 0 };
+    setFilters(next);
+    syncUrlParams(next);
+    void runSearch(next, false);
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
-          Inspection Management
-        </h1>
-        <p className="mt-0.5 text-sm text-[#94a3b8]">
-          Search persisted SQLite inspections, inspect annotated evidence, and
-          export PDF/CSV reports
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
+            Inspection Management
+          </h1>
+          <p className="mt-0.5 text-sm text-[#94a3b8]">
+            Manage open road repair tickets, review repaired Before/After archive, and export crew PDF/CSV reports
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label="Repair ticket queue"
+          className="inline-flex shrink-0 items-center self-start rounded-lg border border-[#1e2d44] bg-[#080d16] p-1 sm:self-auto"
+        >
+          {[
+            { key: "", label: "All Tickets" },
+            { key: "open", label: "Open Repairs" },
+            { key: "resolved", label: "Resolved Archive" },
+          ].map((tab) => {
+            const active = (filters.repairStatus ?? "") === tab.key;
+            return (
+              <button
+                key={tab.key || "all"}
+                type="button"
+                onClick={() => switchRepairTab(tab.key as "" | "open" | "resolved")}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-[#38bdf8] text-[#080d16]"
+                    : "text-[#94a3b8] hover:text-[#f8fafc]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <Card>
@@ -144,8 +182,8 @@ export function InspectionsManagerClient() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-              <div className="lg:col-span-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="sm:col-span-2">
                 <label
                   htmlFor="insp-search"
                   className="mb-1 block text-xs text-[#94a3b8]"
@@ -246,57 +284,56 @@ export function InspectionsManagerClient() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label
-                    htmlFor="insp-date-from"
-                    className="mb-1 block text-xs text-[#94a3b8]"
-                  >
-                    From
-                  </label>
-                  <input
-                    id="insp-date-from"
-                    type="date"
-                    value={filters.dateFrom ?? ""}
-                    onChange={(e) =>
-                      setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
-                    }
-                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-2 py-2 text-xs text-[#f1f5f9]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="insp-date-to"
-                    className="mb-1 block text-xs text-[#94a3b8]"
-                  >
-                    To
-                  </label>
-                  <input
-                    id="insp-date-to"
-                    type="date"
-                    value={filters.dateTo ?? ""}
-                    onChange={(e) =>
-                      setFilters((prev) => ({ ...prev, dateTo: e.target.value }))
-                    }
-                    className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-2 py-2 text-xs text-[#f1f5f9]"
-                  />
-                </div>
+              <div>
+                <label
+                  htmlFor="insp-date-from"
+                  className="mb-1 block text-xs text-[#94a3b8]"
+                >
+                  From date
+                </label>
+                <input
+                  id="insp-date-from"
+                  type="date"
+                  value={filters.dateFrom ?? ""}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
+                  }
+                  className="w-full min-w-[140px] rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-2 text-xs text-[#f1f5f9]"
+                />
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" size="sm">
-                Apply filters
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={handleReset}
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset
-              </Button>
+              <div>
+                <label
+                  htmlFor="insp-date-to"
+                  className="mb-1 block text-xs text-[#94a3b8]"
+                >
+                  To date
+                </label>
+                <input
+                  id="insp-date-to"
+                  type="date"
+                  value={filters.dateTo ?? ""}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, dateTo: e.target.value }))
+                  }
+                  className="w-full min-w-[140px] rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-2 text-xs text-[#f1f5f9]"
+                />
+              </div>
+
+              <div className="flex items-end gap-2">
+                <Button type="submit" size="sm">
+                  Apply filters
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleReset}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset
+                </Button>
+              </div>
             </div>
           </form>
         </CardContent>
@@ -342,10 +379,10 @@ export function InspectionsManagerClient() {
                   <tr className="border-b border-[#22324a] text-[#94a3b8]">
                     <th className="py-2.5 pr-3 font-medium">ID</th>
                     <th className="py-2.5 pr-3 font-medium">Media</th>
-                    <th className="py-2.5 pr-3 font-medium">Classes</th>
+                    <th className="hidden py-2.5 pr-3 font-medium xl:table-cell">Classes</th>
                     <th className="py-2.5 pr-3 font-medium">Verification</th>
-                    <th className="py-2.5 pr-3 font-medium">Note</th>
-                    <th className="py-2.5 pr-3 font-medium">Created (UTC)</th>
+                    <th className="hidden py-2.5 pr-4 font-medium xl:table-cell">Note</th>
+                    <th className="hidden py-2.5 pr-3 font-medium xl:table-cell">Created (UTC)</th>
                     <th className="py-2.5 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
@@ -353,26 +390,33 @@ export function InspectionsManagerClient() {
                   {rows.map((row) => (
                     <tr key={row.id} className="hover:bg-[#172334]/40">
                       <td className="py-3 pr-3 font-mono font-medium text-[#f1f5f9]">
-                        <Link
-                          href={`/inspections/${row.id}`}
-                          className="text-[#38bdf8] hover:underline"
-                        >
-                          #{row.id}
-                        </Link>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/inspections/${row.id}`}
+                            className="text-[#38bdf8] hover:underline"
+                          >
+                            #{row.id}
+                          </Link>
+                          {row.repair_status === "resolved" ? (
+                            <Badge variant="success">Resolved</Badge>
+                          ) : (
+                            <Badge variant="warning">Open</Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 pr-3">
                         <span className="inline-flex items-center gap-1.5">
                           {row.media_type === "video" ? (
-                            <Video className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                            <Video className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" aria-hidden="true" />
                           ) : (
-                            <ImageIcon className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" aria-hidden="true" />
                           )}
-                          <span className="font-mono text-[11px] text-[#94a3b8]">
+                          <span className="max-w-[150px] truncate font-mono text-[11px] text-[#94a3b8]">
                             {row.media_ref}
                           </span>
                         </span>
                       </td>
-                      <td className="py-3 pr-3">
+                      <td className="hidden py-3 pr-3 xl:table-cell">
                         <div className="flex flex-wrap gap-1">
                           {(row.classes_detected ?? []).length === 0 ? (
                             <span className="text-[#64748b]">None</span>
@@ -409,19 +453,21 @@ export function InspectionsManagerClient() {
                           )}
                         </div>
                       </td>
-                      <td className="max-w-[200px] truncate py-3 pr-3 text-[#94a3b8]">
-                        <div>{row.inspector_note || "—"}</div>
+                      <td className="hidden max-w-[210px] py-3 pr-4 text-[#94a3b8] xl:table-cell">
+                        <div className="truncate" title={row.inspector_note || ""}>
+                          {row.inspector_note || "—"}
+                        </div>
                         {(row.corridor_id || row.triage_priority) && (
-                          <div className="mt-0.5 text-[10px] text-[#38bdf8]">
+                          <div className="mt-0.5 truncate text-[10px] text-[#38bdf8]">
                             {[row.corridor_id, row.triage_priority].filter(Boolean).join(" · ")}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 pr-3 font-mono text-[11px] text-[#94a3b8]">
-                        {row.created_at.slice(0, 19).replace("T", " ")}
+                      <td className="hidden py-3 pr-3 font-mono text-[11px] whitespace-nowrap text-[#94a3b8] xl:table-cell">
+                        {row.created_at.slice(0, 16).replace("T", " ")}
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                           <Link
                             href={`/inspections/${row.id}`}
                             className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#172334] px-2 py-1 text-[11px] text-[#f1f5f9] hover:bg-[#1e2d44]"

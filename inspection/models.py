@@ -9,6 +9,20 @@ from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP
 
 VALID_REVIEW_STATUSES: tuple[str, ...] = ("pending", "confirmed", "rejected", "uncertain")
 VALID_MEDIA_TYPES: tuple[str, ...] = ("image", "video")
+VALID_REPAIR_STATUSES: tuple[str, ...] = ("open", "resolved")
+
+DEFAULT_RATE_CARD: dict[str, object] = {
+    "currency": "INR",
+    "agency_name": "",
+    "cost_per_pothole": 0.0,
+    "cost_per_alligator_patch": 0.0,
+    "cost_per_linear_crack": 0.0,
+    "minutes_per_pothole": 0.0,
+    "minutes_per_alligator_patch": 0.0,
+    "minutes_per_linear_crack": 0.0,
+    "crew_size_pothole": 0,
+    "crew_size_structural": 0,
+}
 
 
 @dataclass(frozen=True)
@@ -30,6 +44,13 @@ class InspectionRecord:
     surface_condition: str = ""
     triage_priority: str = ""
     exif_json: str = "{}"
+    repair_status: str = "open"
+    resolved_at: str | None = None
+    resolution_note: str = ""
+    after_image_path: str | None = None
+    after_evidence_path: str | None = None
+    after_quality_json: str = "{}"
+    after_detections_json: str = "[]"
 
 
 @dataclass(frozen=True)
@@ -125,6 +146,215 @@ def validate_damage_class(class_name: str | None) -> str | None:
 def effective_confirmed_class(pred: PredictionRecord) -> str:
     """Return human-corrected class if present, otherwise original AI class."""
     return pred.corrected_class_name or pred.class_name
+
+
+def validate_repair_status(status: str) -> str:
+    """Validate and normalize inspection repair resolution state."""
+    norm = status.strip().lower()
+    if norm not in VALID_REPAIR_STATUSES:
+        raise ValueError(
+            f"Invalid repair status '{status}'. Must be one of {VALID_REPAIR_STATUSES}."
+        )
+    return norm
+
+
+def compute_municipal_work_plan(
+    predictions: list[PredictionRecord],
+    manual_observations: list[ManualObservationRecord] | None = None,
+    rate_card: dict | None = None,
+    media_type: str = "image",
+) -> dict:
+    """Build transparent advisory triage, FHWA method/equipment guidance, and agency rate-card totals.
+
+    Never infers severity from confidence/box size and never fabricates costs:
+    returns cost/hours only from user-supplied municipal rate-card values.
+    For videos, deduplicates predictions by track_id so multi-frame sightings do not multiply budgets.
+    """
+    manual = manual_observations or []
+    confirmed = [p for p in predictions if p.review_status == "confirmed"]
+    pending = [p for p in predictions if p.review_status == "pending"]
+    uncertain = [p for p in predictions if p.review_status == "uncertain"]
+
+    def _dedup_video_items(items: list[PredictionRecord]) -> list[PredictionRecord]:
+        if media_type != "video":
+            return items
+        seen_tracks: set[tuple[int, str]] = set()
+        out: list[PredictionRecord] = []
+        for p in items:
+            cls = effective_confirmed_class(p)
+            if p.track_id is not None:
+                key = (int(p.track_id), cls)
+                if key in seen_tracks:
+                    continue
+                seen_tracks.add(key)
+            out.append(p)
+        return out
+
+    confirmed_unit = _dedup_video_items(confirmed)
+    active_unit = _dedup_video_items(confirmed + pending + uncertain)
+
+    confirmed_counts: dict[str, int] = {"D40": 0, "D20": 0, "D00": 0, "D10": 0}
+    for p in confirmed_unit:
+        cls = effective_confirmed_class(p)
+        if cls in confirmed_counts:
+            confirmed_counts[cls] += 1
+    for m in manual:
+        if m.class_name in confirmed_counts:
+            confirmed_counts[m.class_name] += 1
+
+    active_counts: dict[str, int] = {"D40": 0, "D20": 0, "D00": 0, "D10": 0}
+    for p in active_unit:
+        cls = effective_confirmed_class(p)
+        if cls in active_counts:
+            active_counts[cls] += 1
+    for m in manual:
+        if m.class_name in active_counts:
+            active_counts[m.class_name] += 1
+
+    confirmed_total = sum(confirmed_counts.values())
+    active_total = sum(active_counts.values())
+    basis = "confirmed" if confirmed_total > 0 else "pending_preview"
+    counts_for_plan = confirmed_counts if confirmed_total > 0 else active_counts
+
+    d40 = counts_for_plan["D40"]
+    d20 = counts_for_plan["D20"]
+    d_lin = counts_for_plan["D00"] + counts_for_plan["D10"]
+
+    if d40 > 0:
+        triage_level = "immediate"
+        triage_label = "Immediate Safety Repair"
+        triage_reason = (
+            f"{d40} pothole(s) (D40) present — potholes create immediate vehicle wheel/safety "
+            "hazards and require priority patching before scheduling crack sealing."
+        )
+    elif d20 > 0:
+        triage_level = "scheduled"
+        triage_label = "Scheduled Structural Repair"
+        triage_reason = (
+            f"{d20} alligator/fatigue crack zone(s) (D20) without active potholes — can be "
+            "scheduled for structural patching & subbase check (do not cover blindly with thin overlay)."
+        )
+    elif d_lin > 0:
+        triage_level = "routine"
+        triage_label = "Routine Preventive Sealing"
+        triage_reason = (
+            f"{d_lin} longitudinal/transverse crack(s) only — schedule routine crack cleaning "
+            "and sealing to stop water entry."
+        )
+    else:
+        triage_level = "clean"
+        triage_label = "No Active Defects"
+        triage_reason = "No confirmed or active defects remaining in this inspection."
+
+    repair_actions: list[dict] = []
+    if d40 > 0:
+        repair_actions.append(
+            {
+                "class_code": "D40",
+                "title": "Pothole Patching (Priority)",
+                "count": d40,
+                "urgency": "Immediate (24–72 hr safety target)",
+                "method": "Throw-and-Roll for urgent wet/temporary repair; Semi-Permanent (dry clean cut + vertical edges) for lasting fix.",
+                "equipment": [
+                    "Cold-mix or hot-mix asphalt patching material",
+                    "Hand tamper / truck-tire roll (urgent) OR saw/jackhammer + vibratory plate compactor (semi-permanent)",
+                    "Air compressor / stiff broom & dewatering tools",
+                ],
+                "manual_ref": "FHWA-RD-99-168 (Pothole Repair Manual)",
+            }
+        )
+    if d20 > 0:
+        repair_actions.append(
+            {
+                "class_code": "D20",
+                "title": "Alligator / Fatigue Crack Base Repair",
+                "count": d20,
+                "urgency": "Scheduled (Plan structural patch)",
+                "method": "Evaluate base/drainage failure first; perform partial- or full-depth patch before any resurfacing overlay.",
+                "equipment": [
+                    "Asphalt saw / milling head & excavator",
+                    "Tack coat sprayer & dense HMA mix",
+                    "Single-drum vibratory roller",
+                ],
+                "manual_ref": "FHWA Thin HMA Overlay Checklist (Surface Prep)",
+            }
+        )
+    if d_lin > 0:
+        repair_actions.append(
+            {
+                "class_code": "D00/D10",
+                "title": "Linear Crack Cleaning & Sealing",
+                "count": d_lin,
+                "urgency": "Routine Preventive Maintenance",
+                "method": "Clean cracks dry & free of debris; apply hot-pour rubberized asphalt sealant when pavement is dry.",
+                "equipment": [
+                    "High-pressure air lance / hot-air lance",
+                    "Router (when widening working cracks) & melter-applicator wand",
+                ],
+                "manual_ref": "FHWA Crack Seal / Fill Checklist",
+            }
+        )
+
+    rc = {**DEFAULT_RATE_CARD, **(rate_card or {})}
+    cost_pothole = float(rc.get("cost_per_pothole") or 0.0)
+    cost_allig = float(rc.get("cost_per_alligator_patch") or 0.0)
+    cost_lin = float(rc.get("cost_per_linear_crack") or 0.0)
+    min_pothole = float(rc.get("minutes_per_pothole") or 0.0)
+    min_allig = float(rc.get("minutes_per_alligator_patch") or 0.0)
+    min_lin = float(rc.get("minutes_per_linear_crack") or 0.0)
+    crew_pothole = int(rc.get("crew_size_pothole") or 0)
+    crew_struct = int(rc.get("crew_size_structural") or 0)
+
+    rates_configured = any(
+        val > 0
+        for val in (
+            cost_pothole,
+            cost_allig,
+            cost_lin,
+            min_pothole,
+            min_allig,
+            min_lin,
+            crew_pothole,
+            crew_struct,
+        )
+    )
+
+    est_cost = round(d40 * cost_pothole + d20 * cost_allig + d_lin * cost_lin, 2)
+    est_minutes = round(d40 * min_pothole + d20 * min_allig + d_lin * min_lin, 1)
+    rec_crew = max(
+        crew_pothole if d40 > 0 else 0,
+        crew_struct if (d20 > 0 or d_lin > 0) else 0,
+    )
+
+    return {
+        "basis": basis,
+        "video_track_deduped": media_type == "video",
+        "confirmed_counts": confirmed_counts,
+        "active_counts": active_counts,
+        "confirmed_total": confirmed_total,
+        "active_total": active_total,
+        "pending_count": len(pending),
+        "triage_level": triage_level,
+        "triage_label": triage_label,
+        "triage_reason": triage_reason,
+        "advisory_notice": (
+            "Advisory operational triage only (non-certified rules based on defect type, "
+            "not AI confidence or box area)."
+            + (
+                " Video counts deduplicated by heuristic track_id (not certified physical count)."
+                if media_type == "video"
+                else ""
+            )
+        ),
+        "repair_actions": repair_actions,
+        "rates_configured": rates_configured,
+        "currency": str(rc.get("currency") or "INR"),
+        "agency_name": str(rc.get("agency_name") or ""),
+        "estimated_cost": est_cost if rates_configured else None,
+        "estimated_hours": round(est_minutes / 60.0, 2) if (rates_configured and est_minutes > 0) else None,
+        "estimated_minutes": est_minutes if (rates_configured and est_minutes > 0) else None,
+        "recommended_crew_size": rec_crew if (rates_configured and rec_crew > 0) else None,
+    }
 
 
 def build_inspection_rag_context(

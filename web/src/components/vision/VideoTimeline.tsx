@@ -72,18 +72,21 @@ export function VideoTimeline({
                   <Tooltip
                     cursor={{ fill: "rgba(56, 189, 248, 0.08)" }}
                     contentStyle={{
-                      backgroundColor: "#111a28",
-                      borderColor: "#22324a",
-                      borderRadius: "6px",
-                      color: "#f1f5f9",
+                      backgroundColor: "#0b121e",
+                      borderColor: "#2a3f5f",
+                      borderRadius: "8px",
+                      color: "#f8fafc",
                       fontSize: "12px",
                     }}
+                    labelStyle={{ color: "#f8fafc", fontWeight: 600 }}
+                    itemStyle={{ color: "#cbd5e1" }}
                   />
                   <Bar
                     dataKey="count"
                     name="Frame detections"
                     fill="#38bdf8"
                     radius={[3, 3, 0, 0]}
+                    isAnimationActive={false}
                     className="cursor-pointer"
                   />
                 </BarChart>

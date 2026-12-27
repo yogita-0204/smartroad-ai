@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpen, Cpu, Database, ExternalLink, Upload } from "lucide-react";
-import { getRagDocumentPdfUrl, getSystemInfo, uploadCustomSopPdf } from "@/lib/api";
+import { AlertTriangle, BookOpen, Cpu, Database, Download, ExternalLink, Upload } from "lucide-react";
+import { getActiveLearningExportUrl, getRagDocumentPdfUrl, getSystemInfo, uploadCustomSopPdf } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import type { SystemInfo } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
@@ -154,14 +154,23 @@ export function SystemInfoClient() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
-          Model & Knowledge Base Information
-        </h1>
-        <p className="mt-0.5 text-sm text-[#94a3b8]">
-          Verified architecture, RDD2022 dataset provenance, and approved RAG
-          document inventory
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
+            Model & Knowledge Base Information
+          </h1>
+          <p className="mt-0.5 text-sm text-[#94a3b8]">
+            Verified architecture, RDD2022 dataset provenance, and approved RAG
+            document inventory
+          </p>
+        </div>
+        <a
+          href={getActiveLearningExportUrl()}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#22324a] bg-[#111a28] px-3 text-xs font-medium text-[#e2e8f0] hover:bg-[#172334]"
+        >
+          <Download className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+          Export YOLO Active-Learning Zip
+        </a>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

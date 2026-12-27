@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #0b111b;
-  --bg-surface: #111a28;
-  --bg-elevated: #172334;
-  --border-subtle: #22324a;
-  --border-strong: #324869;
+  --bg-canvas: #080d16;
+  --bg-surface: #0f1724;
+  --bg-elevated: #162234;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
   --accent-primary: #38bdf8;
-  --accent-primary-dim: rgba(56, 189, 248, 0.14);
+  --accent-primary-dim: rgba(56, 189, 248, 0.12);
   --status-confirmed: #10b981;
   --status-pending: #f59e0b;
   --status-rejected: #ef4444;
@@ -38,6 +38,30 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  selection-background-color: rgba(56, 189, 248, 0.25);
+}
+
+::selection {
+  background-color: rgba(56, 189, 248, 0.24);
+  color: #f8fafc;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080d16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e2d44;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #324869;
 }
 
 .tabular-nums {

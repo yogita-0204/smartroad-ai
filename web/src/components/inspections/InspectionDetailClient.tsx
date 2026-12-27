@@ -38,6 +38,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
 import { BoundingBoxCanvas } from "@/components/vision/BoundingBoxCanvas";
 import { DetectionReviewPanel } from "@/components/vision/DetectionReviewPanel";
+import { MunicipalWorkPlanCard } from "@/components/inspections/MunicipalWorkPlanCard";
 import { SyncedVideoPlayer } from "@/components/vision/SyncedVideoPlayer";
 import { VideoTimeline } from "@/components/vision/VideoTimeline";
 
@@ -159,7 +160,7 @@ export function InspectionDetailClient({
 
   async function handleBulkReview(
     status: ReviewStatus,
-    opts?: { minConfidence?: number; maxConfidence?: number }
+    opts?: { minConfidence?: number; maxConfidence?: number; predictionIds?: number[] }
   ) {
     await bulkUpdateDetectionReviews(inspectionId, status, opts);
     const refreshed = await getInspectionDetail(inspectionId);
@@ -294,7 +295,7 @@ export function InspectionDetailClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
             size="sm"
@@ -307,7 +308,7 @@ export function InspectionDetailClient({
             ) : (
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            {runningVlm ? "Analyzing..." : "AI Visual Second Opinion"}
+            {runningVlm ? "Analyzing..." : "Visual Opinion"}
           </Button>
           <Button
             type="button"
@@ -321,28 +322,28 @@ export function InspectionDetailClient({
             ) : (
               <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            {runningPlaybook ? "Generating..." : "Generate Playbook"}
+            {runningPlaybook ? "Generating..." : "Playbook"}
           </Button>
           <a
             href={getReportDownloadUrl(inspectionId, "csv")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#22324a] bg-[#172334] px-3 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Export CSV
+            CSV
           </a>
           <a
             href={getReportDownloadUrl(inspectionId, "json")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#22324a] bg-[#172334] px-3 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Worklist JSON
+            JSON
           </a>
           <a
             href={getReportDownloadUrl(inspectionId, "pdf")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#38bdf8] px-3 text-xs font-medium text-[#0b111b] hover:bg-[#7dd3fc]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#38bdf8] px-3 text-xs font-medium text-[#0b111b] hover:bg-[#7dd3fc]"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Export PDF
+            PDF
           </a>
           <Button
             type="button"
@@ -593,28 +594,34 @@ export function InspectionDetailClient({
               <CardTitle>Field Metadata & Inspector Notes</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
+                  id="detail-corridor-id"
+                  name="corridor_id"
                   type="text"
                   value={corridorDraft}
                   onChange={(e) => setCorridorDraft(e.target.value)}
                   placeholder="Corridor (e.g., NH-48)"
                   aria-label="Corridor ID"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
                 />
                 <input
+                  id="detail-chainage"
+                  name="chainage"
                   type="text"
                   value={chainageDraft}
                   onChange={(e) => setChainageDraft(e.target.value)}
                   placeholder="Chainage (e.g., KM 12+400)"
                   aria-label="Chainage"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
                 />
                 <select
+                  id="detail-surface"
+                  name="surface_condition"
                   value={surfaceDraft}
                   onChange={(e) => setSurfaceDraft(e.target.value)}
                   aria-label="Surface condition"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
                 >
                   <option value="">Surface condition...</option>
                   <option value="dry">Dry</option>
@@ -623,10 +630,12 @@ export function InspectionDetailClient({
                   <option value="patched">Previously patched</option>
                 </select>
                 <select
+                  id="detail-triage"
+                  name="triage_priority"
                   value={triageDraft}
                   onChange={(e) => setTriageDraft(e.target.value)}
                   aria-label="Crew triage priority"
-                  className="rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
                 >
                   <option value="">Triage queue...</option>
                   <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
@@ -747,6 +756,12 @@ export function InspectionDetailClient({
             onBulkReview={handleBulkReview}
           />
         </div>
+
+        {detail.work_plan && (
+          <div className="xl:col-span-12">
+            <MunicipalWorkPlanCard detail={detail} onUpdated={(next) => setDetail(next)} />
+          </div>
+        )}
       </div>
     </div>
   );

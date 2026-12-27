@@ -5,6 +5,7 @@ import type {
   InspectionDetail,
   InspectionSummary,
   ManualObservation,
+  MunicipalRateCard,
   RagAskResponse,
   ReviewStatus,
   SystemInfo,
@@ -17,6 +18,7 @@ export interface InspectionFilterParams {
   mediaType?: "" | "image" | "video";
   damageClass?: "" | "D00" | "D10" | "D20" | "D40";
   reviewStatus?: "" | ReviewStatus;
+  repairStatus?: "" | "open" | "resolved";
   dateFrom?: string;
   dateTo?: string;
   limit?: number;
@@ -44,6 +46,7 @@ export function buildInspectionFilterQuery(
   if (filters.search?.trim()) params.set("search", filters.search.trim());
   if (filters.damageClass) params.set("damage_class", filters.damageClass);
   if (filters.reviewStatus) params.set("review_status", filters.reviewStatus);
+  if (filters.repairStatus) params.set("repair_status", filters.repairStatus);
   if (filters.dateFrom) params.set("date_from", filters.dateFrom);
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   return params.toString();
@@ -267,6 +270,7 @@ export function bulkUpdateDetectionReviews(
     maxConfidence?: number;
     reviewerNote?: string;
     onlyPending?: boolean;
+    predictionIds?: number[];
   }
 ): Promise<{ updated_count: number; status: string }> {
   return fetchJson<{ updated_count: number; status: string }>(
@@ -280,9 +284,75 @@ export function bulkUpdateDetectionReviews(
         min_confidence: options?.minConfidence ?? null,
         max_confidence: options?.maxConfidence ?? null,
         only_pending: options?.onlyPending ?? true,
+        prediction_ids: options?.predictionIds ?? null,
       }),
     }
   );
+}
+
+export function getMunicipalRateCard(): Promise<MunicipalRateCard> {
+  return fetchJson<MunicipalRateCard>("/municipal/rate-card");
+}
+
+export function updateMunicipalRateCard(
+  payload: Omit<MunicipalRateCard, "updated_at">
+): Promise<MunicipalRateCard> {
+  return fetchJson<MunicipalRateCard>("/municipal/rate-card", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyAfterRepair(
+  inspectionId: number,
+  file: File,
+  resolutionNote: string,
+  markResolved = true,
+  confThreshold = 0.22
+): Promise<InspectionDetail> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("resolution_note", resolutionNote);
+  form.append("mark_resolved", String(markResolved));
+  form.append("conf_threshold", String(confThreshold));
+  return fetchJson<InspectionDetail>(`/inspections/${inspectionId}/verify-repair`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function reopenInspection(
+  inspectionId: number,
+  note = ""
+): Promise<InspectionDetail> {
+  const qs = note ? `?note=${encodeURIComponent(note)}` : "";
+  return fetchJson<InspectionDetail>(`/inspections/${inspectionId}/reopen${qs}`, {
+    method: "POST",
+  });
+}
+
+export function updateAfterDetectionStatus(
+  inspectionId: number,
+  detIndex: number,
+  status: "confirmed" | "false_positive" | "pending"
+): Promise<InspectionDetail> {
+  return fetchJson<InspectionDetail>(
+    `/inspections/${inspectionId}/after-detections/${detIndex}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }
+  );
+}
+
+export function getAfterSourceMediaUrl(inspectionId: number): string {
+  return `${API_BASE}/media/inspections/${inspectionId}/after-source`;
+}
+
+export function getAfterEvidenceMediaUrl(inspectionId: number): string {
+  return `${API_BASE}/media/inspections/${inspectionId}/after-evidence`;
 }
 
 export function deleteInspection(

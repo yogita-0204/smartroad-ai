@@ -187,18 +187,48 @@ def lookup_calibrated_precision(
     return matched_prec, tier
 
 
+def compute_box_containment(
+    box_a: tuple[float, float, float, float],
+    box_b: tuple[float, float, float, float],
+) -> float:
+    """Return intersection / min(area_a, area_b) to spot tile-fragment boxes inside larger detections."""
+    ix1 = max(box_a[0], box_b[0])
+    iy1 = max(box_a[1], box_b[1])
+    ix2 = min(box_a[2], box_b[2])
+    iy2 = min(box_a[3], box_b[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
+    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
+    min_area = min(area_a, area_b)
+    return inter / min_area if min_area > 0.0 else 0.0
+
+
 def _nms_predictions(
     preds: list[tuple[int, float, tuple[float, float, float, float]]],
     iou_threshold: float = 0.45,
     class_agnostic: bool = False,
+    containment_threshold: float | None = None,
 ) -> list[tuple[int, float, tuple[float, float, float, float]]]:
     ordered = sorted(preds, key=lambda x: x[1], reverse=True)
     kept: list[tuple[int, float, tuple[float, float, float, float]]] = []
     for cid, score, box in ordered:
-        if any(
-            (class_agnostic or k[0] == cid) and compute_iou_xyxy(box, k[2]) >= iou_threshold
-            for k in kept
-        ):
+        duplicate = False
+        for k_cid, _k_score, k_box in kept:
+            if not class_agnostic and k_cid != cid:
+                continue
+            if compute_iou_xyxy(box, k_box) >= iou_threshold:
+                duplicate = True
+                break
+            if (
+                containment_threshold is not None
+                and k_cid == cid
+                and compute_box_containment(box, k_box) >= containment_threshold
+            ):
+                duplicate = True
+                break
+        if duplicate:
             continue
         kept.append((cid, score, box))
     return kept
@@ -288,9 +318,10 @@ class RoadDamageDetector:
             try:
                 onnx_model = YOLO(str(onnx_candidate), task="detect")
                 onnx_names = {int(k): str(v) for k, v in (onnx_model.names or {}).items()}
-                if self.require_rdd_classes and onnx_names != expected_names:
+                has_canonical_base = all(onnx_names.get(k) == v for k, v in expected_names.items())
+                if self.require_rdd_classes and not has_canonical_base:
                     raise ValueError(
-                        f"ONNX model classes {onnx_names} do not match canonical RDD2022 {expected_names}."
+                        f"ONNX model classes {onnx_names} do not contain canonical RDD2022 {expected_names}."
                     )
                 self._yolo = onnx_model
                 self.active_backend = "onnx-fp32"
@@ -303,9 +334,10 @@ class RoadDamageDetector:
 
         pt_model = YOLO(str(self.weights_path))
         model_names = {int(k): str(v) for k, v in pt_model.names.items()}
-        if self.require_rdd_classes and model_names != expected_names:
+        has_canonical_base = all(model_names.get(k) == v for k, v in expected_names.items())
+        if self.require_rdd_classes and not has_canonical_base:
             raise ValueError(
-                f"Loaded checkpoint classes {model_names} do not match canonical RDD2022 "
+                f"Loaded checkpoint classes {model_names} do not contain canonical RDD2022 "
                 f"classes {expected_names}. Do not treat COCO zero-shot labels as road damage."
             )
 
@@ -380,7 +412,10 @@ class RoadDamageDetector:
                         (cid, score, (x1 + ox, y1 + oy, x2 + ox, y2 + oy))
                     )
             raw_preds = _nms_predictions(
-                raw_preds, iou_threshold=0.45, class_agnostic=cross_class_nms
+                raw_preds,
+                iou_threshold=0.45,
+                class_agnostic=cross_class_nms,
+                containment_threshold=0.78,
             )
         elif cross_class_nms and raw_preds:
             raw_preds = _nms_predictions(
