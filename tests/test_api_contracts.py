@@ -17,6 +17,14 @@ from rag.retriever import FaissRetriever, build_or_load_index
 from tests.test_rag_pipeline import KeywordMockEmbedder, _create_sample_pdf
 
 
+def _login_officer(client: TestClient) -> None:
+    resp = client.post(
+        "/auth/login",
+        json={"contact_id": "officer@smartroad.local", "password": "officer123"},
+    )
+    assert resp.status_code == 200
+
+
 def test_api_end_to_end_contracts(tmp_path: Path) -> None:
     rag_paths = RagPaths(docs_dir=tmp_path / "docs", index_dir=tmp_path / "index")
     rag_paths.docs_dir.mkdir(parents=True, exist_ok=True)
@@ -51,6 +59,7 @@ def test_api_end_to_end_contracts(tmp_path: Path) -> None:
         llm_fn=lambda _: "Clean debris and compact hot-mix asphalt [E1].",
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
 
     assert client.get("/health").json()["status"] == "ok"
 
@@ -200,6 +209,7 @@ def test_detect_image_returns_503_when_weights_missing(tmp_path: Path) -> None:
         weights_path=tmp_path / "missing_best.pt",
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
     img_bytes = cv2.imencode(".jpg", np.zeros((64, 64, 3), dtype=np.uint8))[1].tobytes()
     resp = client.post("/detect/image", files={"file": ("road.jpg", img_bytes, "image/jpeg")})
     assert resp.status_code == 503
@@ -219,6 +229,7 @@ def test_custom_conf_threshold_filters_predictions(tmp_path: Path) -> None:
         detector=detector,
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
     img_bytes = cv2.imencode(".jpg", np.zeros((64, 64, 3), dtype=np.uint8))[1].tobytes()
 
     low_resp = client.post(
@@ -249,6 +260,7 @@ def test_rag_history_sanitizes_legacy_abstain(tmp_path: Path) -> None:
     )
     services = AppServices(store=store, storage_root=tmp_path / "storage")
     client = TestClient(create_app(services))
+    _login_officer(client)
     hist = client.get("/rag/history").json()
     assert len(hist) == 1
     assert not hist[0]["answer"].endswith("ABSTAIN:")
@@ -309,6 +321,7 @@ def test_hitl_correction_vlm_playbook_active_learning_and_pdf_serve(tmp_path: Pa
         vlm_fn=lambda _img, _prompt: vlm_payload,
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
 
     # Upload sharp textured image with Road-ROI tiling enabled
     rng = np.random.default_rng(42)
@@ -431,6 +444,7 @@ def test_field_metadata_bulk_review_csv_safety_json_export_and_delete(tmp_path: 
         retriever=FaissRetriever(paths=rag_paths, embedder=embedder),
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
 
     img_bytes = cv2.imencode(".jpg", np.zeros((100, 100, 3), dtype=np.uint8))[1].tobytes()
     first = client.post(
@@ -530,6 +544,7 @@ def test_municipal_rate_card_triage_batch_ids_and_after_repair_lifecycle(tmp_pat
         detector=detector,
     )
     client = TestClient(create_app(services))
+    _login_officer(client)
 
     # Default rate card has 0 rates -> unconfigured (no fabricated INR numbers)
     rc0 = client.get("/municipal/rate-card")
@@ -666,6 +681,7 @@ def test_video_work_plan_track_dedup_zero_pred_pending_and_d016_reports(tmp_path
     )
     services = AppServices(store=store, storage_root=tmp_path / "storage", detector=detector)
     client = TestClient(create_app(services))
+    _login_officer(client)
     client.put(
         "/municipal/rate-card",
         json={"currency": "INR", "agency_name": "Test Ward", "cost_per_pothole": 1500.0, "crew_size_pothole": 3},
@@ -720,6 +736,7 @@ def test_citizen_report_and_privacy_blur_masking(tmp_path: Path) -> None:
     )
     services = AppServices(store=store, storage_root=tmp_path / "storage", detector=detector)
     client = TestClient(create_app(services))
+    assert client.post("/auth/login", json={"contact_id": "citizen@smartroad.local", "password": "citizen123"}).status_code == 200
 
     # Build synthetic image with sharp checkerboard pixels in upper privacy zone (y < 120)
     arr = np.full((360, 480, 3), 120, dtype=np.uint8)
@@ -828,11 +845,11 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert r_merge.json()["inspection"]["id"] == tid
     assert r_merge.json()["merged_into_existing_ticket"] is True
     assert r_merge.json()["inspection"]["citizen_report_count"] == 2
-    assert len(client.get("/inspections").json()) == 1  # No duplicate DB ticket created
 
     # Officer logs in, configures SoR, and assigns crew with depth_band="deep"
     off = client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
     assert off.status_code == 200
+    assert len(client.get("/inspections").json()) == 1  # No duplicate DB ticket created
     client.put(
         "/municipal/rate-card",
         json={
@@ -994,3 +1011,66 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
         json={"contact_id": "bruteforce@example.com", "password": "wrong"},
     )
     assert throttled.status_code == 429
+
+
+def test_fail_closed_security_and_inline_pdf(tmp_path: Path) -> None:
+    rag_paths = RagPaths(docs_dir=tmp_path / "docs", index_dir=tmp_path / "index")
+    rag_paths.docs_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = rag_paths.docs_dir / "manual.pdf"
+    _create_sample_pdf(pdf_path)
+    register_document(
+        pdf_path=pdf_path,
+        source_id="inline_manual",
+        title="Inline PDF Test Manual",
+        identifier="INLINE-1",
+        edition="2026",
+        publication_date="2026-01",
+        source_url="https://example.org/inline.pdf",
+        license_status="Test fixture",
+        paths=rag_paths,
+    )
+    embedder = KeywordMockEmbedder()
+    build_or_load_index(paths=rag_paths, embedder=embedder)
+
+    detector = RoadDamageDetector(
+        conf_threshold=0.25,
+        predict_fn=lambda _: [(3, 0.85, (10.0, 10.0, 70.0, 70.0))],
+        model_name="mock",
+        model_version="v2",
+    )
+    services = AppServices(
+        store=InspectionStore(tmp_path / "sec_failclosed.db"),
+        storage_root=tmp_path / "storage",
+        rag_paths=rag_paths,
+        detector=detector,
+        retriever=FaissRetriever(paths=rag_paths, embedder=embedder),
+    )
+    client = TestClient(create_app(services))
+
+    # Every protected endpoint must reject unauthenticated calls with 401
+    for method, url, kwargs in [
+        ("get", "/dashboard/summary", {}),
+        ("get", "/inspections", {}),
+        ("get", "/auth/crew-members", {}),
+        ("get", "/municipal/rate-card", {}),
+        ("get", "/work-orders", {}),
+        ("get", "/rag/history", {}),
+        ("get", "/rag/documents/inline_manual/pdf", {}),
+        ("get", "/datasets/active-learning-export", {}),
+        ("get", "/media/inspections/1/source", {}),
+        ("post", "/rag/ask", {"json": {"question": "How to patch?"}}),
+        ("post", "/rag/reindex", {}),
+    ]:
+        res = getattr(client, method)(url, **kwargs)
+        assert res.status_code == 401, f"{method.upper()} {url} returned {res.status_code}"
+
+    # Readiness probe passes when DB + detector are present
+    ready = client.get("/ready")
+    assert ready.status_code == 200 and ready.json()["ready"] is True
+
+    # Officer receives inline Content-Disposition for RAG PDF citations
+    _login_officer(client)
+    pdf_resp = client.get("/rag/documents/inline_manual/pdf")
+    assert pdf_resp.status_code == 200
+    assert "inline;" in (pdf_resp.headers.get("content-disposition") or "").lower()
+    assert pdf_resp.headers.get("x-content-type-options") == "nosniff"

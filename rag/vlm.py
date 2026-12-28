@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from computer_vision.config import CLASS_DESCRIPTIONS, RDD_CLASS_MAP
 from inspection.models import InspectionRecord, PredictionRecord
 from rag.config import DEFAULT_GEMINI_MODEL
-from rag.generator import RagRateLimitError, RagUpstreamError, _get_genai_client
+from rag.generator import RagRateLimitError, RagUpstreamError, _get_genai_client, _reset_genai_client
 
 load_dotenv()
 
@@ -153,7 +153,7 @@ def _call_gemini_vision(image_bytes: bytes, prompt: str, model_name: str | None 
     )
     from google.genai import types
 
-    client = _get_genai_client(api_key)
+    client = _get_genai_client(api_key, timeout_ms=45_000)
     for attempt in range(3):
         try:
             response = client.models.generate_content(
@@ -175,9 +175,16 @@ def _call_gemini_vision(image_bytes: bytes, prompt: str, model_name: str | None 
         except RagUpstreamError:
             raise
         except Exception as exc:
-            msg = str(exc).lower()
+            msg = f"{type(exc).__name__} {exc}".lower()
             is_rate = "429" in msg or "resource_exhausted" in msg or "quota" in msg
-            is_transient = is_rate or "503" in msg or "unavailable" in msg or "timeout" in msg
+            is_net_drop = any(
+                k in msg
+                for k in ("readerror", "connecterror", "remoteprotocol", "connection", "broken pipe", "reset")
+            )
+            is_transient = is_rate or is_net_drop or "503" in msg or "unavailable" in msg or "timeout" in msg
+            if is_net_drop:
+                _reset_genai_client()
+                client = _get_genai_client(api_key, timeout_ms=45_000)
             if is_transient and attempt < 2:
                 time.sleep(1.5 * (2**attempt))
                 continue

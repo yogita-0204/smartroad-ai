@@ -22,6 +22,14 @@ from inspection.models import (
 _CSV_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
 _WINDOWS_UI_FONT = Path("C:/Windows/Fonts/segoeui.ttf")
 _WINDOWS_UI_BOLD = Path("C:/Windows/Fonts/segoeuib.ttf")
+_LINUX_REG_FONTS = (
+    Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+)
+_LINUX_BOLD_FONTS = (
+    Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+)
 
 
 def _safe_csv_cell(value: object) -> str:
@@ -66,21 +74,26 @@ def _resolve_evidence_file(raw_path: str | None, storage_root: Path | None) -> P
     if not raw_path:
         return None
     cand = Path(raw_path)
-    if cand.is_file():
-        return cand
     if storage_root is not None:
-        ev_root = storage_root / "uploads" / "evidence"
+        uploads_root = (storage_root / "uploads").resolve()
+        ev_root = (uploads_root / "evidence").resolve()
+        if cand.is_file() and (uploads_root in cand.resolve().parents):
+            return cand
         for sub in (
             ev_root / raw_path,
             ev_root / cand.name,
-            storage_root / "uploads" / raw_path,
+            uploads_root / raw_path,
         ):
-            if sub.is_file():
-                return sub
+            rsub = sub.resolve()
+            if uploads_root in rsub.parents and rsub.is_file():
+                return rsub
         if ev_root.is_dir():
             for match in ev_root.glob(f"*/{cand.name}"):
-                if match.is_file():
-                    return match
+                rmatch = match.resolve()
+                if ev_root in rmatch.parents and rmatch.is_file():
+                    return rmatch
+    elif cand.is_file():
+        return cand
     return None
 
 
@@ -442,9 +455,13 @@ def export_inspection_pdf(
     y = 50
     line_height = 14
 
-    use_ttf = _WINDOWS_UI_FONT.is_file()
-    reg_fontfile = str(_WINDOWS_UI_FONT) if use_ttf else None
-    bold_fontfile = str(_WINDOWS_UI_BOLD) if _WINDOWS_UI_BOLD.is_file() else reg_fontfile
+    reg_candidates = (_WINDOWS_UI_FONT, *_LINUX_REG_FONTS)
+    bold_candidates = (_WINDOWS_UI_BOLD, *_LINUX_BOLD_FONTS)
+    reg_path = next((p for p in reg_candidates if p.is_file()), None)
+    bold_path = next((p for p in bold_candidates if p.is_file()), reg_path)
+    use_ttf = reg_path is not None
+    reg_fontfile = str(reg_path) if reg_path else None
+    bold_fontfile = str(bold_path) if bold_path else reg_fontfile
 
     def _prep_page_fonts(pg: fitz.Page) -> None:
         if use_ttf and reg_fontfile:

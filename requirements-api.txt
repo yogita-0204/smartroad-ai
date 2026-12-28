@@ -1,0 +1,18 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+faiss-cpu==1.16.1
+fastapi==0.168.0
+google-genai==3.9.0
+httpx==0.29.0
+imageio-ffmpeg==0.8.2
+numpy==2.5.5
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+psutil==7.2.2
+pymupdf==2.2
+python-dotenv==1.2.4
+python-multipart==0.0.34
+PyYAML==6.0.4
+sentence-transformers==6.3.0
+uvicorn==0.56.0

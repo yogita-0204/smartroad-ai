@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import sqlite3
 import zipfile
 from contextlib import contextmanager
@@ -33,7 +34,7 @@ from inspection.models import (
     validate_user_role,
 )
 
-DEFAULT_DB_PATH: Path = REPO_ROOT / "data" / "smartroad.db"
+DEFAULT_DB_PATH: Path = Path(os.environ.get("SMARTROAD_DB_PATH", str(REPO_ROOT / "data" / "smartroad.db")))
 
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
@@ -193,6 +194,10 @@ CREATE INDEX IF NOT EXISTS idx_vlm_inspection ON vlm_verifications(inspection_id
 CREATE INDEX IF NOT EXISTS idx_citizen_reports_insp ON citizen_reports(inspection_id);
 CREATE INDEX IF NOT EXISTS idx_work_orders_crew ON work_orders(crew_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_audit_log_insp ON ticket_audit_log(inspection_id, id);
+CREATE INDEX IF NOT EXISTS idx_inspections_spam_repair ON inspections(spam_status, repair_status);
+CREATE INDEX IF NOT EXISTS idx_inspections_spot_repair ON inspections(spot_key, repair_status);
+CREATE INDEX IF NOT EXISTS idx_inspections_sha ON inspections(media_sha256);
+CREATE INDEX IF NOT EXISTS idx_inspections_after_sha ON inspections(after_sha256);
 """
 
 _MIGRATION_COLUMNS: tuple[tuple[str, str, str], ...] = (
@@ -784,8 +789,19 @@ class InspectionStore:
                 params.append(val.strip() if col != "inspector_note" else val)
         if not fields:
             return True
-        params.append(inspection_id)
         with self._connect() as conn:
+            if corridor_id is not None or chainage is not None:
+                cur_row = conn.execute(
+                    "SELECT corridor_id, chainage FROM inspections WHERE id = ?",
+                    (inspection_id,),
+                ).fetchone()
+                if cur_row is None:
+                    return False
+                eff_corridor = corridor_id.strip() if corridor_id is not None else str(cur_row["corridor_id"] or "")
+                eff_chainage = chainage.strip() if chainage is not None else str(cur_row["chainage"] or "")
+                fields.append("spot_key = ?")
+                params.append(normalize_spot_key(eff_corridor, eff_chainage))
+            params.append(inspection_id)
             cur = conn.execute(
                 f"UPDATE inspections SET {', '.join(fields)} WHERE id = ?",
                 tuple(params),
@@ -1250,7 +1266,15 @@ class InspectionStore:
                     "SELECT COUNT(*) FROM predictions p JOIN inspections i ON i.id = p.inspection_id WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'"
                 ).fetchone()[0]
             )
-            total_guid = int(conn.execute("SELECT COUNT(*) FROM guidance_history").fetchone()[0])
+            total_guid = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) FROM guidance_history g
+                    LEFT JOIN inspections i ON i.id = g.inspection_id
+                    WHERE i.id IS NULL OR COALESCE(i.spam_status, 'clean') != 'spam_rejected'
+                    """
+                ).fetchone()[0]
+            )
             manual_count = int(
                 conn.execute(
                     "SELECT COUNT(*) FROM manual_observations m JOIN inspections i ON i.id = m.inspection_id WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'"
@@ -1275,9 +1299,11 @@ class InspectionStore:
             class_counts: dict[str, int] = {}
             for r in conn.execute(
                 """
-                SELECT class_name, COUNT(*) AS cnt
-                FROM predictions
-                GROUP BY class_name
+                SELECT p.class_name, COUNT(*) AS cnt
+                FROM predictions p
+                JOIN inspections i ON i.id = p.inspection_id
+                WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'
+                GROUP BY p.class_name
                 """
             ).fetchall():
                 class_counts[str(r["class_name"])] = int(r["cnt"])
@@ -1293,7 +1319,9 @@ class InspectionStore:
                        COALESCE(r.status, 'pending') AS status,
                        r.corrected_class_name
                 FROM predictions p
+                JOIN inspections i ON i.id = p.inspection_id
                 LEFT JOIN reviews r ON r.prediction_id = p.id
+                WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'
                 """
             ).fetchall():
                 ai_cls = str(r["class_name"])
@@ -1311,7 +1339,13 @@ class InspectionStore:
                     per_class_agr[ai_cls]["rejected"] += 1
 
             for r in conn.execute(
-                "SELECT class_name, COUNT(*) AS cnt FROM manual_observations GROUP BY class_name"
+                """
+                SELECT m.class_name, COUNT(*) AS cnt
+                FROM manual_observations m
+                JOIN inspections i ON i.id = m.inspection_id
+                WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'
+                GROUP BY m.class_name
+                """
             ).fetchall():
                 cls = str(r["class_name"])
                 confirmed_class_counts[cls] = confirmed_class_counts.get(cls, 0) + int(r["cnt"])
@@ -2269,22 +2303,29 @@ class InspectionStore:
         now = utc_now_iso()
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, created_by_user_id FROM inspections WHERE id = ?",
+                "SELECT id, created_by_user_id, COALESCE(spam_status, 'clean') AS spam_status FROM inspections WHERE id = ?",
                 (inspection_id,),
             ).fetchone()
             if row is None:
                 return None
+            prev_spam = str(row["spam_status"])
             creator_id = int(row["created_by_user_id"]) if row["created_by_user_id"] is not None else None
             conn.execute(
                 """
                 UPDATE inspections
                 SET spam_status = ?,
+                    work_order_status = CASE WHEN ? = 'spam_rejected' THEN 'cancelled' ELSE work_order_status END,
                     resolution_note = CASE WHEN ? != '' THEN ? ELSE resolution_note END
                 WHERE id = ?
                 """,
-                (spam_status, reason.strip(), reason.strip(), inspection_id),
+                (spam_status, spam_status, reason.strip(), reason.strip(), inspection_id),
             )
-            if spam_status == "spam_rejected" and creator_id is not None:
+            if spam_status == "spam_rejected":
+                conn.execute(
+                    "UPDATE work_orders SET status = 'cancelled', updated_at = ? WHERE inspection_id = ? AND status IN ('assigned', 'repair_submitted')",
+                    (now, inspection_id),
+                )
+            if spam_status == "spam_rejected" and prev_spam != "spam_rejected" and creator_id is not None:
                 conn.execute(
                     """
                     UPDATE users

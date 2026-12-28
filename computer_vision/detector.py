@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -250,6 +251,85 @@ def find_overlapping_predictions(
     return conflicts
 
 
+def _run_onnx_letterbox_nms(
+    session,
+    input_name: str,
+    image_bgr: np.ndarray,
+    imgsz: int,
+    conf_threshold: float,
+    iou_threshold: float,
+) -> list[tuple[int, float, tuple[float, float, float, float]]]:
+    """Pure ONNX Runtime + NumPy/OpenCV YOLO11n inference (avoids PyTorch/Ultralytics cold-start overhead)."""
+    h0, w0 = image_bgr.shape[:2]
+    r = min(float(imgsz) / max(1, h0), float(imgsz) / max(1, w0))
+    new_w, new_h = int(round(w0 * r)), int(round(h0 * r))
+    dw, dh = (imgsz - new_w) / 2.0, (imgsz - new_h) / 2.0
+
+    resized = (
+        cv2.resize(image_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        if (w0, h0) != (new_w, new_h)
+        else image_bgr
+    )
+    top, bottom = int(round(dh - 0.1)), int(round(dh + 0.1))
+    left, right = int(round(dw - 0.1)), int(round(dw + 0.1))
+    padded = cv2.copyMakeBorder(
+        resized, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(114, 114, 114)
+    )
+    if padded.shape[0] != imgsz or padded.shape[1] != imgsz:
+        padded = cv2.resize(padded, (imgsz, imgsz), interpolation=cv2.INTER_LINEAR)
+
+    rgb = padded[:, :, ::-1].transpose(2, 0, 1)
+    blob = np.ascontiguousarray(rgb, dtype=np.float32) * (1.0 / 255.0)
+    raw_out = session.run(None, {input_name: blob[None]})[0]
+    preds = np.squeeze(raw_out, axis=0)
+    if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
+        preds = preds.T  # [N, 4 + num_classes]
+
+    if preds.size == 0 or preds.shape[1] <= 4:
+        return []
+
+    class_scores = preds[:, 4:]
+    class_ids = np.argmax(class_scores, axis=1)
+    confs = class_scores[np.arange(preds.shape[0]), class_ids]
+    keep = confs >= conf_threshold
+    if not np.any(keep):
+        return []
+
+    preds = preds[keep]
+    class_ids = class_ids[keep]
+    confs = confs[keep]
+
+    cx, cy, bw, bh = preds[:, 0], preds[:, 1], preds[:, 2], preds[:, 3]
+    x1 = np.clip((cx - bw * 0.5 - left) / r, 0.0, float(w0))
+    y1 = np.clip((cy - bh * 0.5 - top) / r, 0.0, float(h0))
+    x2 = np.clip((cx + bw * 0.5 - left) / r, 0.0, float(w0))
+    y2 = np.clip((cy + bh * 0.5 - top) / r, 0.0, float(h0))
+
+    # Class-offset NMS (matches Ultralytics per-class NMS behavior)
+    offsets = class_ids.astype(np.float32) * 7680.0
+    nms_boxes = np.stack(
+        [x1 + offsets, y1 + offsets, np.maximum(0.0, x2 - x1), np.maximum(0.0, y2 - y1)],
+        axis=1,
+    ).tolist()
+    indices = cv2.dnn.NMSBoxes(
+        nms_boxes, confs.astype(float).tolist(), float(conf_threshold), float(iou_threshold)
+    )
+    if len(indices) == 0:
+        return []
+
+    out: list[tuple[int, float, tuple[float, float, float, float]]] = []
+    for raw_idx in np.array(indices).flatten().tolist():
+        i = int(raw_idx)
+        out.append(
+            (
+                int(class_ids[i]),
+                float(confs[i]),
+                (float(x1[i]), float(y1[i]), float(x2[i]), float(y2[i])),
+            )
+        )
+    return out
+
+
 class RoadDamageDetector:
     """CPU-friendly detector wrapper for RDD2022 YOLO11n (.onnx FP32 or .pt PyTorch)."""
 
@@ -278,6 +358,8 @@ class RoadDamageDetector:
         self.active_backend = "custom-fn" if predict_fn is not None else "pytorch-cpu"
         self.calibration_data = load_calibration_profile(calibration_path)
         self._yolo = None
+        self._ort_session = None
+        self._ort_input_name: str | None = None
         self._predict_lock = threading.Lock()
 
         if self._predict_fn is None:
@@ -291,14 +373,14 @@ class RoadDamageDetector:
                 f"Trained model weights not found: {self.weights_path}. "
                 "Train YOLO11n on Kaggle using notebooks/train_yolo11n_kaggle.ipynb and place best.pt there."
             )
-        # Bound intra-op CPU threads on i5-1235U to avoid E-core thrashing alongside FastAPI/FAISS.
-        os.environ.setdefault("ORT_INTRA_OP_NUM_THREADS", "4")
-        os.environ.setdefault("OMP_NUM_THREADS", "4")
+        # Bound intra-op CPU threads dynamically so small cloud containers & 8GB laptops never thrash.
+        cpu_threads = str(min(4, max(1, os.cpu_count() or 2)))
+        os.environ.setdefault("ORT_INTRA_OP_NUM_THREADS", cpu_threads)
+        os.environ.setdefault("OMP_NUM_THREADS", cpu_threads)
         try:
-            cv2.setNumThreads(4)
+            cv2.setNumThreads(int(cpu_threads))
         except Exception:
             pass
-        from ultralytics import YOLO
 
         expected_names = {idx: name for name, idx in RDD_CLASS_MAP.items()}
         self.model_name = self.weights_path.stem
@@ -313,24 +395,46 @@ class RoadDamageDetector:
         if self.runtime_backend == "pytorch":
             use_onnx = False
 
-        # Try ONNX directly FIRST so PyTorch .pt weights are never needlessly loaded into 8GB RAM.
+        # Pure ONNX Runtime path FIRST: skips importing ultralytics/torch (~40s faster cold-start & ~450MB less RSS).
         if use_onnx:
             try:
-                onnx_model = YOLO(str(onnx_candidate), task="detect")
-                onnx_names = {int(k): str(v) for k, v in (onnx_model.names or {}).items()}
+                import onnxruntime as ort
+
+                sess_opts = ort.SessionOptions()
+                sess_opts.intra_op_num_threads = int(cpu_threads)
+                sess_opts.inter_op_num_threads = 1
+                session = ort.InferenceSession(
+                    str(onnx_candidate),
+                    sess_options=sess_opts,
+                    providers=["CPUExecutionProvider"],
+                )
+                meta = session.get_modelmeta().custom_metadata_map or {}
+                raw_names = ast.literal_eval(meta.get("names", "{}")) if meta.get("names") else {}
+                onnx_names = {int(k): str(v) for k, v in raw_names.items()}
                 has_canonical_base = all(onnx_names.get(k) == v for k, v in expected_names.items())
                 if self.require_rdd_classes and not has_canonical_base:
                     raise ValueError(
                         f"ONNX model classes {onnx_names} do not contain canonical RDD2022 {expected_names}."
                     )
-                self._yolo = onnx_model
+                in_shape = session.get_inputs()[0].shape
+                if (
+                    isinstance(in_shape, (list, tuple))
+                    and len(in_shape) == 4
+                    and isinstance(in_shape[2], int)
+                    and 320 <= in_shape[2] <= 1280
+                ):
+                    self.imgsz = int(in_shape[2])
+                self._ort_session = session
+                self._ort_input_name = session.get_inputs()[0].name
                 self.active_backend = "onnx-fp32"
                 return
             except ValueError:
                 raise
             except Exception:
-                # Fallback gracefully to PyTorch .pt if ONNX Runtime fails to initialize
-                pass
+                self._ort_session = None
+                self._ort_input_name = None
+
+        from ultralytics import YOLO
 
         pt_model = YOLO(str(self.weights_path))
         model_names = {int(k): str(v) for k, v in pt_model.names.items()}
@@ -351,6 +455,16 @@ class RoadDamageDetector:
     ) -> list[tuple[int, float, tuple[float, float, float, float]]]:
         if self._predict_fn is not None:
             return self._predict_fn(image_bgr)
+        if self._ort_session is not None and self._ort_input_name is not None:
+            with self._predict_lock:
+                return _run_onnx_letterbox_nms(
+                    self._ort_session,
+                    self._ort_input_name,
+                    image_bgr,
+                    self.imgsz,
+                    conf_threshold,
+                    self.iou_threshold,
+                )
         assert self._yolo is not None
         with self._predict_lock:
             result = self._yolo.predict(

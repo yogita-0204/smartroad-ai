@@ -173,7 +173,13 @@ _GENAI_CLIENT = None
 _GENAI_KEY_CACHED: str | None = None
 
 
-def _get_genai_client(api_key: str):
+def _reset_genai_client() -> None:
+    global _GENAI_CLIENT, _GENAI_KEY_CACHED
+    _GENAI_CLIENT = None
+    _GENAI_KEY_CACHED = None
+
+
+def _get_genai_client(api_key: str, timeout_ms: int = 45_000):
     global _GENAI_CLIENT, _GENAI_KEY_CACHED
     from google import genai
     from google.genai import types
@@ -181,7 +187,7 @@ def _get_genai_client(api_key: str):
     if _GENAI_CLIENT is None or _GENAI_KEY_CACHED != api_key:
         _GENAI_CLIENT = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=30_000),
+            http_options=types.HttpOptions(timeout=timeout_ms),
         )
         _GENAI_KEY_CACHED = api_key
     return _GENAI_CLIENT
@@ -226,9 +232,16 @@ def call_gemini_llm(
             raise
         except Exception as exc:
             last_exc = exc
-            msg = str(exc).lower()
+            msg = f"{type(exc).__name__} {exc}".lower()
             is_rate = "429" in msg or "resource_exhausted" in msg or "quota" in msg
-            is_transient = is_rate or "503" in msg or "unavailable" in msg or "timeout" in msg
+            is_net_drop = any(
+                k in msg
+                for k in ("readerror", "connecterror", "remoteprotocol", "connection", "broken pipe", "reset")
+            )
+            is_transient = is_rate or is_net_drop or "503" in msg or "unavailable" in msg or "timeout" in msg
+            if is_net_drop:
+                _reset_genai_client()
+                client = _get_genai_client(api_key)
             if is_transient and attempt < 2:
                 time.sleep(1.5 * (2**attempt))
                 continue

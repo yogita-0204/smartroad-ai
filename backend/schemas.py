@@ -170,8 +170,8 @@ class ReviewUpdateIn(BaseModel):
 class BulkReviewUpdateIn(BaseModel):
     status: str = Field(..., description="One of: pending, confirmed, rejected, uncertain")
     reviewer_note: str = Field(default="", max_length=1000)
-    min_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
-    max_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    min_confidence: float | None = Field(default=None, ge=0.0, le=1.0, allow_inf_nan=False)
+    max_confidence: float | None = Field(default=None, ge=0.0, le=1.0, allow_inf_nan=False)
     only_pending: bool = True
     prediction_ids: list[int] | None = None
 
@@ -179,12 +179,12 @@ class BulkReviewUpdateIn(BaseModel):
 class MunicipalRateCardIn(BaseModel):
     currency: str = Field(default="INR", max_length=12)
     agency_name: str = Field(default="", max_length=120)
-    cost_per_pothole: float = Field(default=0.0, ge=0.0)
-    cost_per_alligator_patch: float = Field(default=0.0, ge=0.0)
-    cost_per_linear_crack: float = Field(default=0.0, ge=0.0)
-    minutes_per_pothole: float = Field(default=0.0, ge=0.0)
-    minutes_per_alligator_patch: float = Field(default=0.0, ge=0.0)
-    minutes_per_linear_crack: float = Field(default=0.0, ge=0.0)
+    cost_per_pothole: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    cost_per_alligator_patch: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    cost_per_linear_crack: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    minutes_per_pothole: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    minutes_per_alligator_patch: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    minutes_per_linear_crack: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     crew_size_pothole: int = Field(default=0, ge=0, le=100)
     crew_size_structural: int = Field(default=0, ge=0, le=100)
 
@@ -312,7 +312,7 @@ class WorkOrderAssignIn(BaseModel):
     contractor_name: str = Field(default="", max_length=120)
     depth_band: str = Field(default="medium", pattern="^(shallow|medium|deep)$")
     priority_note: str = Field(default="", max_length=500)
-    target_sla_date: str = Field(default="", max_length=32)
+    target_sla_date: str = Field(default="", max_length=32, pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 
 
 class FlagSpamIn(BaseModel):

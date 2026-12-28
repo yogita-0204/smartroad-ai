@@ -148,7 +148,9 @@ def build_or_load_index(
     index = faiss.IndexFlatIP(dim)
     index.add(vectors)
 
-    faiss.write_index(index, str(paths.faiss_index_file))
+    tmp_idx = paths.faiss_index_file.with_suffix(".index.tmp")
+    faiss.write_index(index, str(tmp_idx))
+    os.replace(tmp_idx, paths.faiss_index_file)
     save_chunks_json(chunks, paths.chunks_file)
 
     meta = {
@@ -160,7 +162,9 @@ def build_or_load_index(
         "index_bytes": paths.faiss_index_file.stat().st_size,
         "built_utc": datetime.now(timezone.utc).isoformat(),
     }
-    paths.index_meta_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    tmp_meta = paths.index_meta_file.with_suffix(".json.tmp")
+    tmp_meta.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    os.replace(tmp_meta, paths.index_meta_file)
     return meta
 
 
@@ -268,9 +272,9 @@ class FaissRetriever:
         allowed_sources = set(source_ids) if source_ids else None
         k = min(max(1, top_k), len(self.chunks))
         pool_k = (
-            min(len(self.chunks), max(k * 10, 50))
-            if (use_hybrid or allowed_sources)
-            else k
+            len(self.chunks)
+            if allowed_sources
+            else (min(len(self.chunks), max(k * 10, 50)) if use_hybrid else k)
         )
         q_vec = _l2_normalize(self.embedder.encode([clean_q]))
         scores, indices = self.index.search(q_vec, pool_k)

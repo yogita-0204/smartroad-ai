@@ -17,10 +17,16 @@ _PBKDF2_ITERATIONS: int = 120_000
 
 
 def get_or_create_auth_secret(storage_root: Path) -> bytes:
-    """Resolve HMAC signing secret from env or local ignored storage_root/.auth_secret."""
+    """Resolve HMAC signing secret from env (required in production) or storage_root/.auth_secret."""
     env_secret = os.environ.get("SMARTROAD_AUTH_SECRET", "").strip()
     if env_secret:
+        if len(env_secret) < 16:
+            raise ValueError("SMARTROAD_AUTH_SECRET must be at least 16 characters.")
         return env_secret.encode("utf-8")
+    if os.environ.get("SMARTROAD_ENV", "").strip().lower() == "production":
+        raise RuntimeError(
+            "SMARTROAD_AUTH_SECRET must be set (>= 16 chars) when SMARTROAD_ENV=production."
+        )
     secret_file = Path(storage_root) / ".auth_secret"
     secret_file.parent.mkdir(parents=True, exist_ok=True)
     if secret_file.exists():
