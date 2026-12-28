@@ -535,8 +535,8 @@ export function ImageStudioClient() {
                     name="conf_threshold"
                     type="range"
                     min={0.1}
-                    max={0.85}
-                    step={0.05}
+                    max={0.86}
+                    step={0.02}
                     value={confThreshold}
                     disabled={!weightsReady || runningDetect}
                     onChange={(e) => setConfThreshold(Number(e.target.value))}

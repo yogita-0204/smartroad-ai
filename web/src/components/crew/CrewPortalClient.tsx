@@ -17,7 +17,11 @@ import {
   listWorkOrders,
   verifyAfterRepair,
 } from "@/lib/api";
-import { validateImageUploadMeta } from "@/lib/vision-helpers";
+import {
+  formatRoleLabel,
+  formatWorkOrderStatus,
+  validateImageUploadMeta,
+} from "@/lib/vision-helpers";
 import type { InspectionDetail, UserAccount, WorkOrderItem } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -99,7 +103,7 @@ export function CrewPortalClient() {
         <div className="flex items-center gap-2 text-xs">
           {user ? (
             <Badge variant="info">
-              {user.full_name} ({user.role})
+              {user.full_name} · {formatRoleLabel(user.role)}
             </Badge>
           ) : (
             <Link
@@ -207,7 +211,7 @@ export function CrewPortalClient() {
                           : "warning"
                       }
                     >
-                      {wo.status}
+                      {formatWorkOrderStatus(wo.status)}
                     </Badge>
                   </div>
                   <CardDescription>

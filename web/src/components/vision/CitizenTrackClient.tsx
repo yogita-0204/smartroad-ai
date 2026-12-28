@@ -18,6 +18,11 @@ import {
   getSourceMediaUrl,
   listPublicTickets,
 } from "@/lib/api";
+import {
+  formatAuditAction,
+  formatLocalTimestamp,
+  formatWorkOrderStatus,
+} from "@/lib/vision-helpers";
 import type { InspectionDetail, InspectionSummary } from "@/types/api";
 import { BeforeAfterSlider } from "@/components/inspections/BeforeAfterSlider";
 import { Badge } from "@/components/ui/badge";
@@ -180,7 +185,7 @@ export function CitizenTrackClient() {
                         #{t.id} · {t.corridor_id || t.media_ref}
                       </span>
                       <Badge variant={isFixed ? "success" : "warning"}>
-                        {isFixed ? "Fixed" : t.work_order_status === "crew_assigned" ? "Crew Assigned" : "Open"}
+                        {isFixed ? "Fixed" : formatWorkOrderStatus(t.work_order_status)}
                       </Badge>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94a3b8]">
@@ -319,7 +324,8 @@ export function CitizenTrackClient() {
                   {(selected.audit_timeline ?? []).length === 0 ? (
                     <div className="flex items-center gap-2 text-[#94a3b8]">
                       <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                      Ticket #{selected.inspection.id} logged on {selected.inspection.created_at}.
+                      Ticket #{selected.inspection.id} logged on{" "}
+                      {formatLocalTimestamp(selected.inspection.created_at)}.
                     </div>
                   ) : (
                     selected.audit_timeline!.map((ev) => (
@@ -328,10 +334,14 @@ export function CitizenTrackClient() {
                         className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#1e2d44] bg-[#080d16] px-3 py-2"
                       >
                         <div>
-                          <span className="font-mono font-semibold text-[#38bdf8]">{ev.action}</span>
+                          <span className="font-medium text-[#38bdf8]">
+                            {formatAuditAction(ev.action)}
+                          </span>
                           <span className="ml-2 text-[#cbd5e1]">by {ev.actor_name}</span>
                         </div>
-                        <span className="font-mono text-[11px] text-[#64748b]">{ev.created_at}</span>
+                        <span className="font-mono text-[11px] text-[#64748b]">
+                          {formatLocalTimestamp(ev.created_at)}
+                        </span>
                       </div>
                     ))
                   )}

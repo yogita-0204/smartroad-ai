@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  getAuthMe,
   getEvidenceMediaUrl,
   getSourceMediaUrl,
   submitCitizenReport,
@@ -31,8 +32,19 @@ export function CitizenReportClient() {
   const [privacyBlur, setPrivacyBlur] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
+  const [signedInName, setSignedInName] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [ticket, setTicket] = useState<InspectionDetail | null>(null);
+
+  useEffect(() => {
+    void getAuthMe()
+      .then((res) => {
+        if (res.authenticated && res.user?.full_name) {
+          setSignedInName(res.user.full_name);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   function handleFilePick(selected: File | null) {
     setErrorMsg(null);
@@ -175,24 +187,31 @@ export function CitizenReportClient() {
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor="citizen-reporter-name"
-                  className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
-                >
-                  Your Name (optional)
-                </label>
-                <input
-                  id="citizen-reporter-name"
-                  name="reporter_name"
-                  type="text"
-                  maxLength={120}
-                  value={reporterName}
-                  onChange={(e) => setReporterName(e.target.value)}
-                  placeholder="e.g., Ward Resident"
-                  className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
-                />
-              </div>
+              {signedInName ? (
+                <div className="flex flex-col justify-center rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-xs">
+                  <span className="text-[11px] text-[#94a3b8]">Filing as Verified Citizen</span>
+                  <span className="mt-0.5 font-medium text-[#f8fafc]">{signedInName}</span>
+                </div>
+              ) : (
+                <div>
+                  <label
+                    htmlFor="citizen-reporter-name"
+                    className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                  >
+                    Your Name (optional)
+                  </label>
+                  <input
+                    id="citizen-reporter-name"
+                    name="reporter_name"
+                    type="text"
+                    maxLength={120}
+                    value={reporterName}
+                    onChange={(e) => setReporterName(e.target.value)}
+                    placeholder="e.g., Ward Resident"
+                    className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             <div>

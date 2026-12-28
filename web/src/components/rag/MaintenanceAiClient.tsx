@@ -50,7 +50,7 @@ const QUICK_PROMPTS = [
       "How should longitudinal and transverse cracks be cleaned and prepared before applying crack sealant?",
   },
   {
-    label: "Honesty check: local INR cost",
+    label: "Local INR contractor rates (scope check)",
     query:
       "What is the exact municipal contractor rate in INR per square meter for pothole repair?",
   },

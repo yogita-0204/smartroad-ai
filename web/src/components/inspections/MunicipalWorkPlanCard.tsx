@@ -32,7 +32,12 @@ import {
   updateMunicipalRateCard,
   verifyAfterRepair,
 } from "@/lib/api";
-import { validateImageUploadMeta } from "@/lib/vision-helpers";
+import {
+  formatAuditAction,
+  formatLocalTimestamp,
+  formatWorkOrderStatus,
+  validateImageUploadMeta,
+} from "@/lib/vision-helpers";
 import type { InspectionDetail, MunicipalRateCard, UserAccount } from "@/types/api";
 import { BeforeAfterSlider } from "@/components/inspections/BeforeAfterSlider";
 import { Badge } from "@/components/ui/badge";
@@ -56,9 +61,11 @@ const TRIAGE_STYLE: Record<string, { badge: "danger" | "warning" | "info" | "suc
 export function MunicipalWorkPlanCard({
   detail,
   onUpdated,
+  readOnlyCrew = false,
 }: {
   detail: InspectionDetail;
   onUpdated: (next: InspectionDetail) => void;
+  readOnlyCrew?: boolean;
 }) {
   const plan = detail.work_plan;
   const isResolved = detail.inspection.repair_status === "resolved";
@@ -102,8 +109,10 @@ export function MunicipalWorkPlanCard({
   const [auditingRepair, setAuditingRepair] = useState(false);
   const [auditNote, setAuditNote] = useState("");
   const [showSlider, setShowSlider] = useState(false);
+  const [showUploadOverride, setShowUploadOverride] = useState(false);
 
   useEffect(() => {
+    if (readOnlyCrew) return;
     void (async () => {
       try {
         const [rc, crews] = await Promise.all([
@@ -321,36 +330,40 @@ export function MunicipalWorkPlanCard({
           </CardDescription>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setShowAssignForm((v) => !v)}
-          >
-            <HardHat className="h-3.5 w-3.5" aria-hidden="true" />
-            {detail.work_order ? "Reassign Crew" : "Assign Repair Crew"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={flaggingSpam}
-            onClick={() => void handleFlagSpam()}
-          >
-            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-            {detail.inspection.spam_status === "spam_rejected" ? "Unflag Spam" : "Flag Spam"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setShowRates((v) => !v)}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            {showRates ? "Hide City Rates" : "Set City Rate-Card (SoR)"}
-          </Button>
-        </div>
+        {!readOnlyCrew && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!isResolved && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowAssignForm((v) => !v)}
+              >
+                <HardHat className="h-3.5 w-3.5" aria-hidden="true" />
+                {detail.work_order ? "Reassign Crew" : "Assign Repair Crew"}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={flaggingSpam}
+              onClick={() => void handleFlagSpam()}
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              {detail.inspection.spam_status === "spam_rejected" ? "Unflag Spam" : "Flag Spam"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setShowRates((v) => !v)}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {showRates ? "Hide City Rates" : "Set City Rate-Card (SoR)"}
+            </Button>
+          </div>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-6">
@@ -370,6 +383,8 @@ export function MunicipalWorkPlanCard({
             <span className="text-xs font-medium text-[#cbd5e1]">
               {plan?.basis === "confirmed"
                 ? "Verified Defect Counts (Human-Confirmed)"
+                : readOnlyCrew
+                ? "AI-Flagged Defect Counts (Pending Municipal Verification)"
                 : "Pending AI Preview Counts (Confirm boxes on right to lock work order)"}
             </span>
             <span className="text-[11px] text-[#64748b]">
@@ -413,7 +428,7 @@ export function MunicipalWorkPlanCard({
                       Target SLA: {detail.work_order.target_sla_date}
                     </span>
                   )}
-                  <Badge variant="info">{detail.work_order.status}</Badge>
+                  <Badge variant="info">{formatWorkOrderStatus(detail.work_order.status)}</Badge>
                 </div>
               </div>
             )}
@@ -779,7 +794,7 @@ export function MunicipalWorkPlanCard({
                 Once the crew finishes repairing this road section, upload a fresh photo to check if potholes are cleared and archive this ticket as Resolved.
               </p>
             </div>
-            {isResolved && (
+            {isResolved && !readOnlyCrew && (
               <Button
                 type="button"
                 size="sm"
@@ -887,32 +902,34 @@ export function MunicipalWorkPlanCard({
                                 #{idx + 1} {det.class_name} · {(det.confidence * 100).toFixed(0)}%
                                 {isFp ? " (Dismissed FP)" : isConf ? " (Remaining defect)" : ""}
                               </span>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  disabled={updatingAfterIdx === idx}
-                                  onClick={() => void handleAfterDetectionStatus(idx, "false_positive")}
-                                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                    isFp
-                                      ? "bg-[#64748b]/30 text-[#f8fafc]"
-                                      : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
-                                  }`}
-                                >
-                                  False Alarm
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={updatingAfterIdx === idx}
-                                  onClick={() => void handleAfterDetectionStatus(idx, "confirmed")}
-                                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                                    isConf
-                                      ? "bg-[#f59e0b]/25 text-[#fbbf24]"
-                                      : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#fbbf24]"
-                                  }`}
-                                >
-                                  Still Damaged
-                                </button>
-                              </div>
+                              {!readOnlyCrew && (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={updatingAfterIdx === idx}
+                                    onClick={() => void handleAfterDetectionStatus(idx, "false_positive")}
+                                    className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                      isFp
+                                        ? "bg-[#64748b]/30 text-[#f8fafc]"
+                                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
+                                    }`}
+                                  >
+                                    False Alarm
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updatingAfterIdx === idx}
+                                    onClick={() => void handleAfterDetectionStatus(idx, "confirmed")}
+                                    className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                                      isConf
+                                        ? "bg-[#f59e0b]/25 text-[#fbbf24]"
+                                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#fbbf24]"
+                                    }`}
+                                  >
+                                    Still Damaged
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -927,7 +944,7 @@ export function MunicipalWorkPlanCard({
                 </div>
               )}
 
-              {!isResolved && (
+              {!isResolved && !readOnlyCrew && (
                 <div className="rounded-lg border border-[#38bdf8]/40 bg-[#0f1724] p-3.5 text-xs space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[#f8fafc]">
@@ -979,68 +996,94 @@ export function MunicipalWorkPlanCard({
                 {detail.audit_timeline!.map((ev) => (
                   <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span>
-                      <span className="font-mono font-medium text-[#38bdf8]">{ev.action}</span>
+                      <span className="font-medium text-[#38bdf8]">
+                        {formatAuditAction(ev.action)}
+                      </span>
                       <span className="ml-1.5 text-[#cbd5e1]">by {ev.actor_name}</span>
                     </span>
-                    <span className="font-mono text-[#64748b]">{ev.created_at}</span>
+                    <span className="font-mono text-[#64748b]">
+                      {formatLocalTimestamp(ev.created_at)}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          <form onSubmit={handleVerifyAfter} className="mt-4 space-y-3 border-t border-[#1e2d44] pt-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs text-[#94a3b8]">
-                  Upload After-Repair road photo
-                </label>
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
-                  onChange={(e) => setAfterFile(e.target.files?.[0] ?? null)}
-                  className="block w-full text-xs text-[#94a3b8] file:mr-3 file:rounded-md file:border file:border-[#1e2d44] file:bg-[#0f1724] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#f1f5f9]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[#94a3b8]">
-                  Completion / contractor note
-                </label>
-                <input
-                  type="text"
-                  value={resolutionNote}
-                  onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="e.g., Cold-mix compacted, road opened cleanly"
-                  className="w-full rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-1.5 text-xs text-[#f1f5f9]"
-                />
-              </div>
-            </div>
+          {!readOnlyCrew && (
+            <>
+              {(detail.inspection.has_after_image || isResolved) && (
+                <div className="mt-4 flex items-center justify-between border-t border-[#1e2d44] pt-3 text-xs">
+                  <span className="text-[#94a3b8]">
+                    Need to replace the current After-Repair verification photo?
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setShowUploadOverride((v) => !v)}
+                  >
+                    {showUploadOverride ? "Hide Upload Form" : "Re-upload After Photo"}
+                  </Button>
+                </div>
+              )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#cbd5e1]">
-                <input
-                  type="checkbox"
-                  checked={markResolvedOnCheck}
-                  onChange={(e) => setMarkResolvedOnCheck(e.target.checked)}
-                  className="accent-[#10b981]"
-                />
-                <span>Mark ticket as Resolved (archive from active repair queue)</span>
-              </label>
+              {(!detail.inspection.has_after_image || showUploadOverride) && !isResolved && (
+                <form onSubmit={handleVerifyAfter} className="mt-4 space-y-3 border-t border-[#1e2d44] pt-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-[#94a3b8]">
+                        Upload After-Repair road photo
+                      </label>
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp"
+                        onChange={(e) => setAfterFile(e.target.files?.[0] ?? null)}
+                        className="block w-full text-xs text-[#94a3b8] file:mr-3 file:rounded-md file:border file:border-[#1e2d44] file:bg-[#0f1724] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#f1f5f9]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-[#94a3b8]">
+                        Completion / contractor note
+                      </label>
+                      <input
+                        type="text"
+                        value={resolutionNote}
+                        onChange={(e) => setResolutionNote(e.target.value)}
+                        placeholder="e.g., Cold-mix compacted, road opened cleanly"
+                        className="w-full rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-1.5 text-xs text-[#f1f5f9]"
+                      />
+                    </div>
+                  </div>
 
-              <Button
-                type="submit"
-                size="sm"
-                disabled={!afterFile || verifyingAfter}
-              >
-                {verifyingAfter ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {verifyingAfter ? "Checking After-Repair Photo..." : "Verify & Close Repair Ticket"}
-              </Button>
-            </div>
-          </form>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#cbd5e1]">
+                      <input
+                        type="checkbox"
+                        checked={markResolvedOnCheck}
+                        onChange={(e) => setMarkResolvedOnCheck(e.target.checked)}
+                        className="accent-[#10b981]"
+                      />
+                      <span>Mark ticket as Resolved (archive from active repair queue)</span>
+                    </label>
+
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!afterFile || verifyingAfter}
+                    >
+                      {verifyingAfter ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {verifyingAfter ? "Checking After-Repair Photo..." : "Verify & Close Repair Ticket"}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </>
+          )}
         </div>
       </CardContent>
     </Card>

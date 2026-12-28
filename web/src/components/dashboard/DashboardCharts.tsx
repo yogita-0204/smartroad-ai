@@ -326,41 +326,57 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                 </div>
               </div>
 
-              {/* Clean Interactive Rows */}
+              {/* Clean Interactive Rows (largest-remainder rounding so percentages sum to 100%) */}
               <div className="divide-y divide-[#1e2d44] rounded-lg border border-[#1e2d44] bg-[#080d16]/50">
-                {PIPELINE_ROWS.map((row) => {
-                  const count = summary.review_status_counts[row.key] ?? 0;
-                  const pct =
-                    reviewTotal > 0 ? Math.round((count / reviewTotal) * 100) : 0;
-                  return (
-                    <Link
-                      key={row.key}
-                      href={`/inspections?review_status=${row.key}`}
-                      className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#162234]/60"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${row.dotColor}`}
-                            aria-hidden="true"
-                          />
-                          <span className="text-xs font-medium text-[#f1f5f9]">
-                            {row.label}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate pl-4 text-[11px] text-[#94a3b8]">
-                          {row.meaning}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right font-mono tabular-nums">
-                        <div className={`text-sm font-semibold ${row.textColor}`}>
-                          {count}
-                        </div>
-                        <div className="text-[11px] text-[#64748b]">{pct}%</div>
-                      </div>
-                    </Link>
+                {(() => {
+                  const rawPcts = PIPELINE_ROWS.map((row) => {
+                    const c = summary.review_status_counts[row.key] ?? 0;
+                    const exact = reviewTotal > 0 ? (c / reviewTotal) * 100 : 0;
+                    return { key: row.key, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
+                  });
+                  const remUnits = reviewTotal > 0 ? 100 - rawPcts.reduce((s, r) => s + r.floor, 0) : 0;
+                  const byRem = [...rawPcts].sort((a, b) => b.rem - a.rem);
+                  const bonus = new Set<string>();
+                  for (let i = 0; i < remUnits && i < byRem.length; i += 1) {
+                    bonus.add(byRem[i].key);
+                  }
+                  const pctMap = Object.fromEntries(
+                    rawPcts.map((r) => [r.key, r.floor + (bonus.has(r.key) ? 1 : 0)])
                   );
-                })}
+
+                  return PIPELINE_ROWS.map((row) => {
+                    const count = summary.review_status_counts[row.key] ?? 0;
+                    const pct = reviewTotal > 0 ? pctMap[row.key] ?? 0 : 0;
+                    return (
+                      <Link
+                        key={row.key}
+                        href={`/inspections?review_status=${row.key}`}
+                        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#162234]/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${row.dotColor}`}
+                              aria-hidden="true"
+                            />
+                            <span className="text-xs font-medium text-[#f1f5f9]">
+                              {row.label}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate pl-4 text-[11px] text-[#94a3b8]">
+                            {row.meaning}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right font-mono tabular-nums">
+                          <div className={`text-sm font-semibold ${row.textColor}`}>
+                            {count}
+                          </div>
+                          <div className="text-[11px] text-[#64748b]">{pct}%</div>
+                        </div>
+                      </Link>
+                    );
+                  });
+                })()}
               </div>
             </>
           )}

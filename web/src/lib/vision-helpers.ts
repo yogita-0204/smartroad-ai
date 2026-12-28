@@ -126,3 +126,58 @@ export function boxToRect(bbox: number[]): {
     height: Math.max(1, Math.abs(y2 - y1)),
   };
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  citizen: "Citizen",
+  municipal_officer: "PWD Officer",
+  field_crew: "Field Crew",
+};
+
+export function formatRoleLabel(role: string | null | undefined): string {
+  const key = (role ?? "").trim().toLowerCase();
+  return ROLE_LABELS[key] ?? (role || "Guest");
+}
+
+const WORK_ORDER_LABELS: Record<string, string> = {
+  none: "Unassigned",
+  crew_assigned: "Crew Dispatched",
+  repair_submitted: "Proof Awaiting Audit",
+  verified_resolved: "Verified Fixed",
+};
+
+export function formatWorkOrderStatus(status: string | null | undefined): string {
+  const key = (status ?? "").trim().toLowerCase();
+  return WORK_ORDER_LABELS[key] ?? (status || "Open");
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  CITIZEN_REPORTED: "Reported by Citizen",
+  CITIZEN_UPVOTED: "Spot Confirmed (+1 Citizen)",
+  CREW_ASSIGNED: "Crew Dispatched",
+  REPAIR_SUBMITTED: "Repair Proof Uploaded",
+  FRAUD_WARNING_FLAGGED: "Scene Mismatch Alert",
+  TICKET_RESOLVED: "Verified & Resolved",
+  TICKET_REOPENED: "Reopened by Officer",
+  REPAIR_REJECTED: "Returned to Crew",
+  MARKED_SPAM: "Flagged as Spam",
+  UNFLAGGED_SPAM: "Restored from Spam",
+};
+
+export function formatAuditAction(action: string | null | undefined): string {
+  const key = (action ?? "").trim().toUpperCase();
+  return AUDIT_ACTION_LABELS[key] ?? action?.replaceAll("_", " ") ?? "Updated";
+}
+
+export function formatLocalTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return iso.slice(0, 16).replace("T", " ");
+  }
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}

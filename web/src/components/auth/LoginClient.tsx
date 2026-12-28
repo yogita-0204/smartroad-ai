@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { getAuthMe, loginUser, logoutUser, registerCitizen } from "@/lib/api";
+import { formatRoleLabel } from "@/lib/vision-helpers";
 import type { UserAccount } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -195,7 +196,7 @@ export function LoginClient() {
               <span className="text-[#f8fafc]">
                 Signed in as <strong>{currentUser.full_name}</strong> ({currentUser.contact_id})
               </span>
-              <Badge variant="info">{currentUser.role}</Badge>
+              <Badge variant="info">{formatRoleLabel(currentUser.role)}</Badge>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -254,7 +255,7 @@ export function LoginClient() {
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <Badge variant={isSelected ? "info" : "neutral"}>
-                  {isSelected ? "Selected Portal" : portal.role}
+                  {isSelected ? "Selected Portal" : formatRoleLabel(portal.role)}
                 </Badge>
               </div>
               <div className="mt-3 text-sm font-semibold text-[#f8fafc]">{portal.title}</div>

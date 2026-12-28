@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getAuthMe, logoutUser } from "@/lib/api";
+import { formatRoleLabel } from "@/lib/vision-helpers";
 import type { UserAccount } from "@/types/api";
 import { LoginClient } from "@/components/auth/LoginClient";
 import { Button } from "@/components/ui/button";
@@ -403,9 +404,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/login"
               className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#0b121e] px-2.5 py-1 text-xs text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
             >
-              <UserCheck className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
-              <span className="max-w-[160px] truncate">
-                {activeUser.full_name} ({activeUser.role})
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" aria-hidden="true" />
+              <span className="max-w-[180px] truncate">{activeUser.full_name}</span>
+              <span className="rounded bg-[#162234] px-1.5 py-0.5 text-[10px] font-medium text-[#38bdf8]">
+                {formatRoleLabel(activeUser.role)}
               </span>
             </Link>
             {role === "municipal_officer" && (
@@ -429,10 +431,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
               <h1 className="text-lg font-semibold text-[#f8fafc]">
-                Portal Restricted for {activeUser.role}
+                Portal Restricted for {formatRoleLabel(activeUser.role)}
               </h1>
               <p className="text-xs leading-relaxed text-[#94a3b8]">
-                You are signed in as <strong>{activeUser.full_name}</strong> ({activeUser.role}). Only features and records meant for your role are shown here.
+                You are signed in as <strong>{activeUser.full_name}</strong> ({formatRoleLabel(activeUser.role)}). Only features and records meant for your role are shown here.
               </p>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
                 <Link

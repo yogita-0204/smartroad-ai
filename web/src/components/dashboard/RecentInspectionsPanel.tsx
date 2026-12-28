@@ -146,7 +146,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                       </td>
 
                       <td className="py-3.5 pr-4 whitespace-nowrap font-mono text-xs text-[#f1f5f9] tabular-nums">
-                        {row.prediction_count} boxes
+                        {row.prediction_count} {row.prediction_count === 1 ? "box" : "boxes"}
                       </td>
 
                       <td className="py-3.5 pr-4">

@@ -20,6 +20,7 @@ import {
   deleteInspection,
   deleteManualObservation,
   generateInspectionPlaybook,
+  getAuthMe,
   getEvidenceMediaUrl,
   getInspectionDetail,
   getRagDocumentPdfUrl,
@@ -50,6 +51,7 @@ export function InspectionDetailClient({
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [detail, setDetail] = useState<InspectionDetail | null>(null);
+  const [viewerRole, setViewerRole] = useState<string>("municipal_officer");
   const [selectedPredId, setSelectedPredId] = useState<number | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [corridorDraft, setCorridorDraft] = useState("");
@@ -76,7 +78,11 @@ export function InspectionDetailClient({
     setErrorMsg(null);
     setVideoError(null);
     try {
-      const data = await getInspectionDetail(inspectionId);
+      const [me, data] = await Promise.all([
+        getAuthMe().catch(() => ({ authenticated: false, user: null })),
+        getInspectionDetail(inspectionId),
+      ]);
+      setViewerRole(me.user?.role ?? "municipal_officer");
       setDetail(data);
       setNoteDraft(data.inspection.inspector_note ?? "");
       setCorridorDraft(data.inspection.corridor_id ?? "");
@@ -265,6 +271,7 @@ export function InspectionDetailClient({
 
   if (!detail) return null;
 
+  const isCrewView = viewerRole === "field_crew";
   const isVideo = detail.inspection.media_type === "video";
   const selectedPred =
     detail.predictions.find((p) => p.id === selectedPredId) ??
@@ -278,84 +285,89 @@ export function InspectionDetailClient({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
-            href="/inspections"
+            href={isCrewView ? "/crew" : "/inspections"}
             className="mb-1 inline-flex items-center gap-1 text-xs text-[#94a3b8] hover:text-[#f1f5f9]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Inspections
+            {isCrewView ? "Back to Assigned Jobs" : "Inspections"}
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
-              Inspection #{detail.inspection.id}
+              {isCrewView
+                ? `Work Order Reference #${detail.inspection.id}`
+                : `Inspection #${detail.inspection.id}`}
             </h1>
             <Badge variant="info">{detail.inspection.media_type}</Badge>
+            {isCrewView && <Badge variant="warning">Field Crew Read-Only</Badge>}
             <span className="font-mono text-xs text-[#94a3b8]">
               {detail.inspection.media_ref}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={runningVlm}
-            onClick={() => void handleRunVlm()}
-          >
-            {runningVlm ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {runningVlm ? "Analyzing..." : "Visual Opinion"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={runningPlaybook}
-            onClick={() => void handleGeneratePlaybook()}
-          >
-            {runningPlaybook ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {runningPlaybook ? "Generating..." : "Playbook"}
-          </Button>
-          <a
-            href={getReportDownloadUrl(inspectionId, "csv")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            CSV
-          </a>
-          <a
-            href={getReportDownloadUrl(inspectionId, "json")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            JSON
-          </a>
-          <a
-            href={getReportDownloadUrl(inspectionId, "pdf")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#38bdf8] px-3 text-xs font-medium text-[#0b111b] hover:bg-[#7dd3fc]"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            PDF
-          </a>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={deleting}
-            onClick={() => void handleDeleteInspection()}
-            aria-label="Delete inspection"
-          >
-            <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
-          </Button>
-        </div>
+        {!isCrewView && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={runningVlm}
+              onClick={() => void handleRunVlm()}
+            >
+              {runningVlm ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {runningVlm ? "Analyzing..." : "Visual Opinion"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={runningPlaybook}
+              onClick={() => void handleGeneratePlaybook()}
+            >
+              {runningPlaybook ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <BookOpenCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {runningPlaybook ? "Generating..." : "Playbook"}
+            </Button>
+            <a
+              href={getReportDownloadUrl(inspectionId, "csv")}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              CSV
+            </a>
+            <a
+              href={getReportDownloadUrl(inspectionId, "json")}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#22324a] bg-[#172334] px-2.5 text-xs font-medium text-[#f1f5f9] hover:bg-[#1e2d44]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              JSON
+            </a>
+            <a
+              href={getReportDownloadUrl(inspectionId, "pdf")}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#38bdf8] px-3 text-xs font-medium text-[#0b111b] hover:bg-[#7dd3fc]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              PDF
+            </a>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={deleting}
+              onClick={() => void handleDeleteInspection()}
+              aria-label="Delete inspection"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {errorMsg && (
@@ -427,10 +439,10 @@ export function InspectionDetailClient({
                     manualObservations={detail.manual_observations ?? []}
                     selectedId={selectedPredId}
                     onSelectPrediction={setSelectedPredId}
-                    onAddManualBox={(bbox) => setPendingManualBox(bbox)}
+                    onAddManualBox={isCrewView ? undefined : (bbox) => setPendingManualBox(bbox)}
                     altText={`Inspection #${inspectionId}`}
                   />
-                  {pendingManualBox && (
+                  {pendingManualBox && !isCrewView && (
                     <div className="rounded-md border border-[#34d399]/50 bg-[#0b111b] p-3 text-xs">
                       <div className="font-semibold text-[#34d399]">
                         Add Missed Defect [{pendingManualBox.join(", ")}]
@@ -589,177 +601,228 @@ export function InspectionDetailClient({
             </Card>
           )}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Field Metadata & Inspector Notes</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  id="detail-corridor-id"
-                  name="corridor_id"
-                  type="text"
-                  value={corridorDraft}
-                  onChange={(e) => setCorridorDraft(e.target.value)}
-                  placeholder="Corridor (e.g., NH-48)"
-                  aria-label="Corridor ID"
-                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
-                />
-                <input
-                  id="detail-chainage"
-                  name="chainage"
-                  type="text"
-                  value={chainageDraft}
-                  onChange={(e) => setChainageDraft(e.target.value)}
-                  placeholder="Chainage (e.g., KM 12+400)"
-                  aria-label="Chainage"
-                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
-                />
-                <select
-                  id="detail-surface"
-                  name="surface_condition"
-                  value={surfaceDraft}
-                  onChange={(e) => setSurfaceDraft(e.target.value)}
-                  aria-label="Surface condition"
-                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
-                >
-                  <option value="">Surface condition...</option>
-                  <option value="dry">Dry</option>
-                  <option value="wet">Wet / damp</option>
-                  <option value="shadowed">Heavy shadow</option>
-                  <option value="patched">Previously patched</option>
-                </select>
-                <select
-                  id="detail-triage"
-                  name="triage_priority"
-                  value={triageDraft}
-                  onChange={(e) => setTriageDraft(e.target.value)}
-                  aria-label="Crew triage priority"
-                  className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
-                >
-                  <option value="">Triage queue...</option>
-                  <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
-                  <option value="Scheduled Patching">Scheduled Patching</option>
-                  <option value="Monitor">Monitor</option>
-                  <option value="Resolved">Resolved</option>
-                </select>
-              </div>
-              <textarea
-                id="inspection-notes"
-                name="inspection_notes"
-                rows={2}
-                maxLength={1000}
-                aria-label="Inspection notes"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
-              />
-              <div className="flex items-center gap-3">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={savingNote}
-                  onClick={() => void handleSaveNote()}
-                >
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  {savingNote ? "Saving..." : "Save field metadata & note"}
-                </Button>
-                {noteMsg && (
-                  <span className="text-xs text-[#34d399]" role="status">
-                    {noteMsg}
-                  </span>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle>
-                  Linked RAG Maintenance Guidance ({detail.guidance_history.length})
-                </CardTitle>
-                <Link
-                  href={`/guidance?inspectionId=${detail.inspection.id}`}
-                  className="text-xs text-[#38bdf8] hover:underline"
-                >
-                  Open in Maintenance AI -&gt;
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {detail.guidance_history.length === 0 ? (
-                <p className="text-xs text-[#94a3b8]">
-                  No maintenance queries linked to this inspection yet. Click
-                  Generate Playbook above or visit Maintenance AI.
-                </p>
-              ) : (
-                detail.guidance_history.map((g) => (
-                  <div
-                    key={g.id}
-                    className="rounded-md border border-[#22324a] bg-[#0b111b] p-3.5"
+          {!isCrewView && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Field Metadata & Inspector Notes</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    id="detail-corridor-id"
+                    name="corridor_id"
+                    type="text"
+                    value={corridorDraft}
+                    onChange={(e) => setCorridorDraft(e.target.value)}
+                    placeholder="Corridor (e.g., NH-48)"
+                    aria-label="Corridor ID"
+                    className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  />
+                  <input
+                    id="detail-chainage"
+                    name="chainage"
+                    type="text"
+                    value={chainageDraft}
+                    onChange={(e) => setChainageDraft(e.target.value)}
+                    placeholder="Chainage (e.g., KM 12+400)"
+                    aria-label="Chainage"
+                    className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  />
+                  <select
+                    id="detail-surface"
+                    name="surface_condition"
+                    value={surfaceDraft}
+                    onChange={(e) => setSurfaceDraft(e.target.value)}
+                    aria-label="Surface condition"
+                    className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#f1f5f9]">
-                        {g.question}
-                      </span>
-                      <Badge variant={g.abstained ? "warning" : "success"}>
-                        {g.abstained ? "Abstained" : "Grounded"}
-                      </Badge>
-                    </div>
-                    <FormattedRagAnswer text={g.answer} showCopy={true} />
-                    {g.citations && g.citations.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#22324a] pt-2">
-                        {g.citations.map((c, ci) => (
-                          <a
-                            key={ci}
-                            href={
-                              c.source_id
-                                ? getRagDocumentPdfUrl(c.source_id, c.page_number)
-                                : "#"
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#111a28] px-2 py-0.5 text-[10px] text-[#38bdf8] hover:border-[#38bdf8]"
-                          >
-                            {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number}
-                            <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
-                          </a>
-                        ))}
+                    <option value="">Surface condition...</option>
+                    <option value="dry">Dry</option>
+                    <option value="wet">Wet / damp</option>
+                    <option value="shadowed">Heavy shadow</option>
+                    <option value="patched">Previously patched</option>
+                  </select>
+                  <select
+                    id="detail-triage"
+                    name="triage_priority"
+                    value={triageDraft}
+                    onChange={(e) => setTriageDraft(e.target.value)}
+                    aria-label="Crew triage priority"
+                    className="min-w-0 rounded-md border border-[#22324a] bg-[#0b111b] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                  >
+                    <option value="">Triage queue...</option>
+                    <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
+                    <option value="Scheduled Patching">Scheduled Patching</option>
+                    <option value="Monitor">Monitor</option>
+                    <option value="Resolved">Resolved</option>
+                  </select>
+                </div>
+                <textarea
+                  id="inspection-notes"
+                  name="inspection_notes"
+                  rows={2}
+                  maxLength={1000}
+                  aria-label="Inspection notes"
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  className="w-full rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-xs text-[#f1f5f9]"
+                />
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={savingNote}
+                    onClick={() => void handleSaveNote()}
+                  >
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                    {savingNote ? "Saving..." : "Save field metadata & note"}
+                  </Button>
+                  {noteMsg && (
+                    <span className="text-xs text-[#34d399]" role="status">
+                      {noteMsg}
+                    </span>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {!isCrewView && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>
+                    Linked RAG Maintenance Guidance ({detail.guidance_history.length})
+                  </CardTitle>
+                  <Link
+                    href={`/guidance?inspectionId=${detail.inspection.id}`}
+                    className="text-xs text-[#38bdf8] hover:underline"
+                  >
+                    Open in Maintenance AI -&gt;
+                  </Link>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {detail.guidance_history.length === 0 ? (
+                  <p className="text-xs text-[#94a3b8]">
+                    No maintenance queries linked to this inspection yet. Click
+                    Generate Playbook above or visit Maintenance AI.
+                  </p>
+                ) : (
+                  detail.guidance_history.map((g) => (
+                    <div
+                      key={g.id}
+                      className="rounded-md border border-[#22324a] bg-[#0b111b] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#f1f5f9]">
+                          {g.question}
+                        </span>
+                        <Badge variant={g.abstained ? "warning" : "success"}>
+                          {g.abstained ? "Abstained" : "Grounded"}
+                        </Badge>
                       </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+                      <FormattedRagAnswer text={g.answer} showCopy={true} />
+                      {g.citations && g.citations.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#22324a] pt-2">
+                          {g.citations.map((c, ci) => (
+                            <a
+                              key={ci}
+                              href={
+                                c.source_id
+                                  ? getRagDocumentPdfUrl(c.source_id, c.page_number)
+                                  : "#"
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-[#22324a] bg-[#111a28] px-2 py-0.5 text-[10px] text-[#38bdf8] hover:border-[#38bdf8]"
+                            >
+                              {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number}
+                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <div className="xl:col-span-5">
-          <DetectionReviewPanel
-            predictions={detail.predictions}
-            selectedId={selectedPredId}
-            vlm={detail.latest_vlm}
-            onSelectPrediction={(id) => {
-              setSelectedPredId(id);
-              const found = detail.predictions.find((p) => p.id === id);
-              if (
-                isVideo &&
-                found?.timestamp_sec !== null &&
-                found?.timestamp_sec !== undefined
-              ) {
-                seekVideo(found.timestamp_sec);
-              }
-            }}
-            onSaveReview={handleSaveReview}
-            onBulkReview={handleBulkReview}
-          />
+          {isCrewView ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Reported Defects Summary ({detail.predictions.length})</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                <p className="text-[#94a3b8]">
+                  Reference bounding boxes flagged for field crew verification. Upload completed work proof from{" "}
+                  <Link href="/crew" className="text-[#38bdf8] hover:underline">
+                    Assigned Jobs
+                  </Link>
+                  .
+                </p>
+                {detail.predictions.length === 0 ? (
+                  <p className="text-[#64748b]">No AI defect boxes logged.</p>
+                ) : (
+                  <div className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
+                    {detail.predictions.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPredId(p.id)}
+                        className={`flex w-full items-center justify-between rounded border px-3 py-2 text-left transition-colors ${
+                          selectedPredId === p.id
+                            ? "border-[#38bdf8] bg-[#162234]"
+                            : "border-[#1e2d44] bg-[#080d16] hover:border-[#2a3f5f]"
+                        }`}
+                      >
+                        <span className="font-mono text-[#f1f5f9]">
+                          #{p.id} {p.corrected_class_name || p.class_name} ·{" "}
+                          {DAMAGE_CLASS_DESCRIPTIONS[p.corrected_class_name || p.class_name] ?? "Damage"}
+                        </span>
+                        <Badge variant={p.review_status === "confirmed" ? "success" : "neutral"}>
+                          {p.review_status}
+                        </Badge>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <DetectionReviewPanel
+              predictions={detail.predictions}
+              selectedId={selectedPredId}
+              vlm={detail.latest_vlm}
+              onSelectPrediction={(id) => {
+                setSelectedPredId(id);
+                const found = detail.predictions.find((p) => p.id === id);
+                if (
+                  isVideo &&
+                  found?.timestamp_sec !== null &&
+                  found?.timestamp_sec !== undefined
+                ) {
+                  seekVideo(found.timestamp_sec);
+                }
+              }}
+              onSaveReview={handleSaveReview}
+              onBulkReview={handleBulkReview}
+            />
+          )}
         </div>
 
         {detail.work_plan && (
           <div className="xl:col-span-12">
-            <MunicipalWorkPlanCard detail={detail} onUpdated={(next) => setDetail(next)} />
+            <MunicipalWorkPlanCard
+              detail={detail}
+              readOnlyCrew={isCrewView}
+              onUpdated={(next) => setDetail(next)}
+            />
           </div>
         )}
       </div>

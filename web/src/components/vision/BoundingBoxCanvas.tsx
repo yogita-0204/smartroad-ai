@@ -36,6 +36,8 @@ export function BoundingBoxCanvas({
   const [viewMode, setViewMode] = useState<"interactive" | "annotated" | "draw">(
     "interactive"
   );
+  const [labelMode, setLabelMode] = useState<"auto" | "all">("auto");
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [naturalSize, setNaturalSize] = useState<{
     w: number;
@@ -133,6 +135,16 @@ export function BoundingBoxCanvas({
               aria-label="Reset zoom"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
+          {viewMode === "interactive" && predictions.length > 5 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setLabelMode((m) => (m === "auto" ? "all" : "auto"))}
+            >
+              {labelMode === "auto" ? "Labels: Compact" : "Labels: Full"}
             </Button>
           )}
           <Button
@@ -239,8 +251,15 @@ export function BoundingBoxCanvas({
                   const status = normalizeReviewStatus(pred.review_status);
                   const meta = REVIEW_STATUS_META[status];
                   const isSelected = pred.id === selectedId;
+                  const isHovered = pred.id === hoveredId;
+                  const compactLabels =
+                    labelMode === "auto" && predictions.length > 5 && !isSelected && !isHovered;
                   const labelY = rect.y > 22 ? rect.y - 6 : rect.y + 18;
                   const effCls = pred.corrected_class_name || pred.class_name;
+                  const fontSizePx = Math.max(
+                    12,
+                    Math.round(naturalSize.w * (compactLabels ? 0.017 : 0.022))
+                  );
 
                   return (
                     <g
@@ -248,6 +267,8 @@ export function BoundingBoxCanvas({
                       role="button"
                       tabIndex={0}
                       aria-label={`${effCls} prediction #${pred.id}, confidence ${formatConfidencePercent(pred.confidence)}, status ${meta.label}`}
+                      onMouseEnter={() => setHoveredId(pred.id)}
+                      onMouseLeave={() => setHoveredId((prev) => (prev === pred.id ? null : prev))}
                       onClick={() => {
                         if (viewMode === "interactive") onSelectPrediction(pred.id);
                       }}
@@ -259,6 +280,9 @@ export function BoundingBoxCanvas({
                       }}
                       className={viewMode === "interactive" ? "pointer-events-auto cursor-pointer" : "pointer-events-none"}
                     >
+                      <title>
+                        {`#${pred.id} ${effCls} · ${formatConfidencePercent(pred.confidence)} (${meta.label})`}
+                      </title>
                       <rect
                         x={rect.x}
                         y={rect.y}
@@ -272,13 +296,15 @@ export function BoundingBoxCanvas({
                         x={rect.x + 2}
                         y={labelY}
                         fill={meta.stroke}
-                        fontSize={Math.max(13, Math.round(naturalSize.w * 0.022))}
+                        fontSize={fontSizePx}
                         fontWeight="600"
                         paintOrder="stroke"
                         stroke="#0b111b"
                         strokeWidth={4}
                       >
-                        #{pred.id} {effCls} · {formatConfidencePercent(pred.confidence)}
+                        {compactLabels
+                          ? `#${pred.id}`
+                          : `#${pred.id} ${effCls} · ${formatConfidencePercent(pred.confidence)}`}
                       </text>
                     </g>
                   );
