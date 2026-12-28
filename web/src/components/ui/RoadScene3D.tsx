@@ -3,6 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
+import {
+  buildCrewRollerMesh,
+  buildSculptedCraterMesh,
+  createRng,
+  makeAlligatorTexture,
+  makeAsphaltTextures,
+  makeFreshPatchTexture,
+  makeLampPoolTexture,
+  makePotholeTexture,
+  makeSkyWindowTexture,
+  makeTransverseTexture,
+  makeWarningSignTexture,
+} from "./roadSceneTextures";
 
 export type RoadHeroMode = "patrol" | "repair";
 
@@ -24,12 +37,12 @@ interface DefectSpec {
 }
 
 const DEFECT_SPECS: DefectSpec[] = [
-  { id: "d1", kind: "D40", label: "D40 Pothole", conf: "84%", laneX: -1.65, width: 1.55, length: 1.55, zStart: -15 },
-  { id: "d2", kind: "D20", label: "D20 Alligator", conf: "82%", laneX: 1.45, width: 2.15, length: 2.4, zStart: -31 },
-  { id: "d3", kind: "D40", label: "D40 Pothole", conf: "79%", laneX: 0.95, width: 1.35, length: 1.35, zStart: -47 },
-  { id: "d4", kind: "D10", label: "D10 Transverse", conf: "76%", laneX: -1.2, width: 2.6, length: 1.05, zStart: -63 },
-  { id: "d5", kind: "D20", label: "D20 Alligator", conf: "86%", laneX: -1.55, width: 1.95, length: 2.15, zStart: -79 },
-  { id: "d6", kind: "D40", label: "D40 Pothole", conf: "81%", laneX: 1.6, width: 1.45, length: 1.45, zStart: -95 },
+  { id: "d1", kind: "D40", label: "D40 Pothole", conf: "84%", laneX: -1.65, width: 1.55, length: 1.55, zStart: -14 },
+  { id: "d2", kind: "D20", label: "D20 Alligator", conf: "82%", laneX: 1.45, width: 2.1, length: 2.35, zStart: -30 },
+  { id: "d3", kind: "D40", label: "D40 Pothole", conf: "79%", laneX: 0.95, width: 1.4, length: 1.4, zStart: -46 },
+  { id: "d4", kind: "D10", label: "D10 Transverse", conf: "76%", laneX: -1.15, width: 2.65, length: 1.05, zStart: -62 },
+  { id: "d5", kind: "D20", label: "D20 Alligator", conf: "86%", laneX: -1.55, width: 1.95, length: 2.15, zStart: -78 },
+  { id: "d6", kind: "D40", label: "D40 Pothole", conf: "81%", laneX: 1.65, width: 1.45, length: 1.45, zStart: -94 },
 ];
 
 const WRAP_DISTANCE = 96;
@@ -38,277 +51,9 @@ const POLE_COUNT = 6;
 const POLE_SPACING = 16;
 const DASH_COUNT = 16;
 const DASH_SPACING = 6;
+const TREE_COUNT = 24;
+const POST_COUNT = 24;
 const REPAIR_BEAM_Z = -16.5;
-
-function createRng(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (1664525 * state + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
-function makeAsphaltTextures() {
-  const rng = createRng(42026);
-  const w = 512;
-  const h = 512;
-
-  const colorCanvas = document.createElement("canvas");
-  colorCanvas.width = w;
-  colorCanvas.height = h;
-  const ctx = colorCanvas.getContext("2d")!;
-
-  ctx.fillStyle = "#5b616c";
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle dark wheel paths in left & right lanes
-  const lanePositions = [0.24, 0.4, 0.6, 0.76];
-  for (const lx of lanePositions) {
-    const grad = ctx.createLinearGradient((lx - 0.07) * w, 0, (lx + 0.07) * w, 0);
-    grad.addColorStop(0, "rgba(25,28,34,0)");
-    grad.addColorStop(0.5, "rgba(25,28,34,0.22)");
-    grad.addColorStop(1, "rgba(25,28,34,0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  // Fine mineral aggregate stone speckles
-  for (let i = 0; i < 16000; i++) {
-    const x = rng() * w;
-    const y = rng() * h;
-    const r = 0.6 + rng() * 1.4;
-    const light = rng() > 0.48;
-    const v = light ? 120 + Math.floor(rng() * 55) : 34 + Math.floor(rng() * 24);
-    ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},${0.16 + rng() * 0.24})`;
-    ctx.fillRect(x, y, r, r);
-  }
-
-  // Micro longitudinal wear streaks
-  ctx.strokeStyle = "rgba(20, 22, 27, 0.14)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * w;
-    const y = rng() * h;
-    const len = 18 + rng() * 48;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (rng() - 0.5) * 2, y + len);
-    ctx.stroke();
-  }
-
-  const bumpCanvas = document.createElement("canvas");
-  bumpCanvas.width = w;
-  bumpCanvas.height = h;
-  const bctx = bumpCanvas.getContext("2d")!;
-  bctx.fillStyle = "#808080";
-  bctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 14000; i++) {
-    const x = rng() * w;
-    const y = rng() * h;
-    const r = 0.8 + rng() * 1.6;
-    const v = rng() > 0.5 ? 205 : 48;
-    bctx.fillStyle = `rgba(${v},${v},${v},0.34)`;
-    bctx.fillRect(x, y, r, r);
-  }
-
-  const colorTex = new THREE.CanvasTexture(colorCanvas);
-  colorTex.colorSpace = THREE.SRGBColorSpace;
-  colorTex.wrapS = THREE.RepeatWrapping;
-  colorTex.wrapT = THREE.RepeatWrapping;
-  colorTex.repeat.set(1, 14);
-  colorTex.anisotropy = 4;
-
-  const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-  bumpTex.wrapS = THREE.RepeatWrapping;
-  bumpTex.wrapT = THREE.RepeatWrapping;
-  bumpTex.repeat.set(1, 14);
-
-  return { colorTex, bumpTex };
-}
-
-function makePotholeTexture() {
-  const rng = createRng(9137);
-  const s = 256;
-  const c = document.createElement("canvas");
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext("2d")!;
-  const cx = s / 2;
-  const cy = s / 2;
-
-  // Jagged spalled aggregate rim
-  ctx.save();
-  ctx.beginPath();
-  for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.22) {
-    const rad = 84 + Math.sin(a * 3.1) * 10 + (rng() - 0.5) * 14;
-    const x = cx + Math.cos(a) * rad * 1.05;
-    const y = cy + Math.sin(a) * rad * 0.86;
-    if (a === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  const rimGrad = ctx.createRadialGradient(cx, cy, 42, cx, cy, 108);
-  rimGrad.addColorStop(0, "rgba(18, 16, 15, 0.96)");
-  rimGrad.addColorStop(0.55, "rgba(38, 35, 33, 0.95)");
-  rimGrad.addColorStop(0.76, "rgba(128, 122, 114, 0.92)");
-  rimGrad.addColorStop(0.92, "rgba(86, 82, 78, 0.55)");
-  rimGrad.addColorStop(1, "rgba(50, 52, 58, 0)");
-  ctx.fillStyle = rimGrad;
-  ctx.fill();
-  ctx.clip();
-
-  // Crushed gravel bits inside crater
-  for (let i = 0; i < 420; i++) {
-    const a = rng() * Math.PI * 2;
-    const dist = Math.sqrt(rng()) * 88;
-    const x = cx + Math.cos(a) * dist;
-    const y = cy + Math.sin(a) * dist * 0.85;
-    const tone = dist > 56 ? 150 + Math.floor(rng() * 55) : 32 + Math.floor(rng() * 35);
-    ctx.fillStyle = `rgba(${tone},${tone - 4},${tone - 8},0.65)`;
-    ctx.fillRect(x, y, 2 + rng() * 3, 2 + rng() * 3);
-  }
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeAlligatorTexture() {
-  const rng = createRng(7411);
-  const s = 256;
-  const c = document.createElement("canvas");
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext("2d")!;
-
-  // Discolored weathered fatigue background
-  const bg = ctx.createRadialGradient(128, 128, 18, 128, 128, 118);
-  bg.addColorStop(0, "rgba(30, 32, 36, 0.62)");
-  bg.addColorStop(0.72, "rgba(44, 46, 52, 0.35)");
-  bg.addColorStop(1, "rgba(44, 46, 52, 0)");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, s, s);
-
-  // Interconnected fatigue crack polygon mesh
-  const pts: Array<[number, number]> = [];
-  for (let i = 0; i < 28; i++) {
-    const a = rng() * Math.PI * 2;
-    const r = 18 + rng() * 88;
-    pts.push([128 + Math.cos(a) * r, 128 + Math.sin(a) * r]);
-  }
-  ctx.strokeStyle = "rgba(10, 11, 13, 0.9)";
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = "round";
-  for (let i = 0; i < pts.length; i++) {
-    for (let j = i + 1; j < pts.length; j++) {
-      const dx = pts[i][0] - pts[j][0];
-      const dy = pts[i][1] - pts[j][1];
-      const d = Math.hypot(dx, dy);
-      if (d < 56) {
-        ctx.beginPath();
-        ctx.moveTo(pts[i][0], pts[i][1]);
-        ctx.quadraticCurveTo(
-          (pts[i][0] + pts[j][0]) / 2 + (rng() - 0.5) * 9,
-          (pts[i][1] + pts[j][1]) / 2 + (rng() - 0.5) * 9,
-          pts[j][0],
-          pts[j][1]
-        );
-        ctx.stroke();
-      }
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeTransverseTexture() {
-  const rng = createRng(5521);
-  const w = 256;
-  const h = 128;
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d")!;
-
-  ctx.strokeStyle = "rgba(12, 13, 16, 0.92)";
-  ctx.lineWidth = 4.2;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(14, 64);
-  for (let x = 28; x <= 242; x += 18) {
-    ctx.lineTo(x, 64 + (rng() - 0.5) * 18);
-  }
-  ctx.stroke();
-
-  // Secondary micro split
-  ctx.strokeStyle = "rgba(92, 96, 104, 0.55)";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(30, 68);
-  for (let x = 44; x <= 225; x += 22) {
-    ctx.lineTo(x, 68 + (rng() - 0.5) * 12);
-  }
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeFreshPatchTexture() {
-  const rng = createRng(8841);
-  const s = 256;
-  const c = document.createElement("canvas");
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext("2d")!;
-
-  // Smooth jet-black fresh HMA compacted seal patch with slightly soft outer edge
-  const r = 104;
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(22, 22, r * 2 + 4, r * 2 + 4, 24);
-  ctx.clip();
-
-  ctx.fillStyle = "#17191e";
-  ctx.fillRect(0, 0, s, s);
-  for (let i = 0; i < 3200; i++) {
-    const x = rng() * s;
-    const y = rng() * s;
-    const tone = 16 + Math.floor(rng() * 24);
-    ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 4},0.48)`;
-    ctx.fillRect(x, y, 1.5, 1.5);
-  }
-  // Subtle tack-coat border sheen
-  ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 24, r * 2, r * 2);
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeLampPoolTexture() {
-  const s = 128;
-  const c = document.createElement("canvas");
-  c.width = s;
-  c.height = s;
-  const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  g.addColorStop(0, "rgba(251, 191, 36, 0.72)");
-  g.addColorStop(0.45, "rgba(245, 158, 11, 0.25)");
-  g.addColorStop(1, "rgba(245, 158, 11, 0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, s, s);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 export function RoadScene3D({
   mode,
@@ -355,94 +100,254 @@ export function RoadScene3D({
     renderer.setPixelRatio(dpr);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.className = "block h-full w-full";
     canvasHost.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.4, 130);
-    camera.position.set(0.35, 2.35, 5.2);
-    camera.lookAt(0, 0.35, -24);
+    const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.4, 145);
+    camera.position.set(0.35, 2.45, 5.4);
+    camera.lookAt(0, 0.45, -24);
 
-    // Dual-theme reactive lighting
+    // Dual-theme reactive lighting + lightweight crisp ground shadows
     const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b424d, 1.15);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.0);
-    sunLight.position.set(14, 18, 12);
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    sunLight.position.set(16, 18, 8);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 75;
+    sunLight.shadow.camera.left = -18;
+    sunLight.shadow.camera.right = 18;
+    sunLight.shadow.camera.top = 26;
+    sunLight.shadow.camera.bottom = -26;
+    sunLight.shadow.bias = -0.0006;
     scene.add(sunLight);
 
-    // Vehicle forward headlight pair (especially vivid in Dark Mode)
     const headLight = new THREE.SpotLight(0xfff1d6, 0, 56, Math.PI / 4.4, 0.58, 1.35);
-    headLight.position.set(0, 1.45, 4.4);
+    headLight.position.set(0, 1.5, 4.4);
     headLight.target.position.set(0, 0, -24);
     scene.add(headLight);
     scene.add(headLight.target);
 
-    const fog = new THREE.FogExp2(0xe2e8f0, 0.017);
+    const fog = new THREE.FogExp2(0xe2e8f0, 0.013);
     scene.fog = fog;
 
-    // Textures
+    // Procedural textures
     const { colorTex: asphaltTex, bumpTex: asphaltBump } = makeAsphaltTextures();
     const potholeTex = makePotholeTexture();
     const alligatorTex = makeAlligatorTexture();
     const transverseTex = makeTransverseTexture();
     const patchTex = makeFreshPatchTexture();
     const lampPoolTex = makeLampPoolTexture();
-    disposables.push(asphaltTex, asphaltBump, potholeTex, alligatorTex, transverseTex, patchTex, lampPoolTex);
+    const warningTex = makeWarningSignTexture();
+    const skylineTex = makeSkyWindowTexture();
+    disposables.push(
+      asphaltTex,
+      asphaltBump,
+      potholeTex,
+      alligatorTex,
+      transverseTex,
+      patchTex,
+      lampPoolTex,
+      warningTex,
+      skylineTex
+    );
 
-    // Ground shoulders & terrain aprons
-    const shoulderGeo = new THREE.PlaneGeometry(58, 120);
-    const shoulderMat = new THREE.MeshStandardMaterial({
-      color: 0x333942,
-      roughness: 0.96,
+    // Sculpted green/earth embankment terrain flanking both sides of highway
+    const rngEnv = createRng(20260);
+    const terrainGeo = new THREE.PlaneGeometry(88, 125, 34, 24);
+    const tPos = terrainGeo.attributes.position;
+    for (let i = 0; i < tPos.count; i++) {
+      const vx = tPos.getX(i);
+      const vy = tPos.getY(i); // maps to -Z after X rotation
+      const distRoad = Math.max(0, Math.abs(vx) - ROAD_WIDTH * 0.58);
+      if (distRoad > 0.2) {
+        const hill =
+          Math.sin(vx * 0.14 + vy * 0.09) * 1.1 +
+          Math.cos(vx * 0.08 - vy * 0.12) * 0.85 +
+          Math.min(5.5, distRoad * 0.14);
+        tPos.setZ(i, Math.max(0.02, hill));
+      } else {
+        tPos.setZ(i, -0.05);
+      }
+    }
+    terrainGeo.computeVertexNormals();
+    const terrainMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5b3e,
+      roughness: 0.95,
       metalness: 0.02,
+      flatShading: true,
     });
-    const shoulder = new THREE.Mesh(shoulderGeo, shoulderMat);
-    shoulder.rotation.x = -Math.PI / 2;
-    shoulder.position.set(0, -0.04, -44);
-    scene.add(shoulder);
-    disposables.push(shoulderGeo, shoulderMat);
+    const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(0, -0.06, -46);
+    terrain.receiveShadow = true;
+    scene.add(terrain);
+    disposables.push(terrainGeo, terrainMat);
 
     // Main asphalt road surface
-    const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, 120);
+    const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, 124);
     const roadMat = new THREE.MeshStandardMaterial({
       map: asphaltTex,
       bumpMap: asphaltBump,
-      bumpScale: 0.045,
+      bumpScale: 0.055,
       color: 0xffffff,
-      roughness: 0.84,
-      metalness: 0.06,
+      roughness: 0.82,
+      metalness: 0.08,
     });
     const road = new THREE.Mesh(roadGeo, roadMat);
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0, -44);
+    road.position.set(0, 0, -46);
+    road.receiveShadow = true;
     scene.add(road);
     disposables.push(roadGeo, roadMat);
 
-    // Solid white shoulder edge stripes
-    const edgeGeo = new THREE.PlaneGeometry(0.14, 120);
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: 0.85 });
+    // Solid white shoulder stripes
+    const edgeGeo = new THREE.PlaneGeometry(0.14, 124);
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: 0.88 });
     const leftEdge = new THREE.Mesh(edgeGeo, edgeMat);
     leftEdge.rotation.x = -Math.PI / 2;
-    leftEdge.position.set(-ROAD_WIDTH / 2 + 0.34, 0.005, -44);
+    leftEdge.position.set(-ROAD_WIDTH / 2 + 0.34, 0.005, -46);
     const rightEdge = new THREE.Mesh(edgeGeo, edgeMat);
     rightEdge.rotation.x = -Math.PI / 2;
-    rightEdge.position.set(ROAD_WIDTH / 2 - 0.34, 0.005, -44);
+    rightEdge.position.set(ROAD_WIDTH / 2 - 0.34, 0.005, -46);
     scene.add(leftEdge, rightEdge);
     disposables.push(edgeGeo, edgeMat);
 
-    // Concrete kerbs
-    const kerbGeo = new THREE.BoxGeometry(0.42, 0.22, 120);
-    const kerbMat = new THREE.MeshStandardMaterial({ color: 0x949ba8, roughness: 0.85 });
+    // Concrete kerbs + metallic highway W-beam guardrails
+    const kerbGeo = new THREE.BoxGeometry(0.42, 0.22, 124);
+    const kerbMat = new THREE.MeshStandardMaterial({ color: 0x9aa2af, roughness: 0.84 });
     const leftKerb = new THREE.Mesh(kerbGeo, kerbMat);
-    leftKerb.position.set(-ROAD_WIDTH / 2 - 0.21, 0.08, -44);
+    leftKerb.position.set(-ROAD_WIDTH / 2 - 0.21, 0.08, -46);
+    leftKerb.receiveShadow = true;
     const rightKerb = new THREE.Mesh(kerbGeo, kerbMat);
-    rightKerb.position.set(ROAD_WIDTH / 2 + 0.21, 0.08, -44);
-    scene.add(leftKerb, rightKerb);
-    disposables.push(kerbGeo, kerbMat);
+    rightKerb.position.set(ROAD_WIDTH / 2 + 0.21, 0.08, -46);
+    rightKerb.receiveShadow = true;
 
-    // Moving dashed yellow center markers + reflective cat's-eye road studs
+    const railGeo = new THREE.BoxGeometry(0.1, 0.22, 124);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.72 });
+    const leftRail = new THREE.Mesh(railGeo, railMat);
+    leftRail.position.set(-ROAD_WIDTH / 2 - 0.56, 0.62, -46);
+    leftRail.castShadow = true;
+    const rightRail = new THREE.Mesh(railGeo, railMat);
+    rightRail.position.set(ROAD_WIDTH / 2 + 0.56, 0.62, -46);
+    rightRail.castShadow = true;
+    scene.add(leftKerb, rightKerb, leftRail, rightRail);
+    disposables.push(kerbGeo, kerbMat, railGeo, railMat);
+
+    // Scrolling steel guardrail posts
+    const postGeo = new THREE.BoxGeometry(0.1, 0.72, 0.1);
+    const posts: THREE.Mesh[] = [];
+    for (let i = 0; i < POST_COUNT; i++) {
+      const z = 4 - Math.floor(i / 2) * 8;
+      const side = i % 2 === 0 ? -1 : 1;
+      const p = new THREE.Mesh(postGeo, railMat);
+      p.position.set(side * (ROAD_WIDTH / 2 + 0.62), 0.36, z);
+      p.castShadow = true;
+      scene.add(p);
+      posts.push(p);
+    }
+    disposables.push(postGeo);
+
+    // Far Horizon Mountain Silhouettes + City Skyline
+    const mtnGeo = new THREE.ConeGeometry(18, 13, 5);
+    const mtnMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.96,
+      flatShading: true,
+    });
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.Mesh(mtnGeo, mtnMat);
+      m.position.set(-64 + i * 16 + (rngEnv() - 0.5) * 6, 4.5 + rngEnv() * 3.5, -104 - rngEnv() * 14);
+      m.scale.set(0.9 + rngEnv() * 0.8, 0.8 + rngEnv() * 0.9, 0.7);
+      scene.add(m);
+    }
+    disposables.push(mtnGeo, mtnMat);
+
+    const bldgGeo = new THREE.BoxGeometry(3.4, 10, 3.4);
+    const bldgMat = new THREE.MeshStandardMaterial({
+      map: skylineTex,
+      emissiveMap: skylineTex,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+      color: 0x334155,
+      roughness: 0.8,
+    });
+    for (let i = 0; i < 16; i++) {
+      const b = new THREE.Mesh(bldgGeo, bldgMat);
+      const xOff = (i - 7.5) * 4.4 + (rngEnv() - 0.5) * 1.4;
+      const hScale = 0.65 + rngEnv() * 1.45;
+      b.position.set(xOff, hScale * 4.2, -92 - rngEnv() * 10);
+      b.scale.set(0.75 + rngEnv() * 0.55, hScale, 0.85);
+      scene.add(b);
+    }
+    disposables.push(bldgGeo, bldgMat);
+
+    // Moving Roadside Lush Trees (tapered trunks + dual canopy cones)
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.5, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.95 });
+    const leafGeo = new THREE.ConeGeometry(1.15, 2.5, 7);
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: 0x3f6e3a,
+      roughness: 0.88,
+      flatShading: true,
+    });
+    interface TreeUnit {
+      group: THREE.Group;
+      z: number;
+    }
+    const trees: TreeUnit[] = [];
+    for (let i = 0; i < TREE_COUNT; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = 4 - Math.floor(i / 2) * 8 - (side === 1 ? 4 : 0);
+      const x = side * (ROAD_WIDTH / 2 + 2.4 + rngEnv() * 4.8);
+      const tg = new THREE.Group();
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.position.y = 0.75;
+      trunk.castShadow = true;
+      const c1 = new THREE.Mesh(leafGeo, leafMat);
+      c1.position.y = 2.15;
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(leafGeo, leafMat);
+      c2.position.y = 3.15;
+      c2.scale.setScalar(0.72);
+      c2.castShadow = true;
+      tg.add(trunk, c1, c2);
+      const treeScale = 0.82 + rngEnv() * 0.55;
+      tg.scale.setScalar(treeScale);
+      tg.position.set(x, 0.25, z);
+      scene.add(tg);
+      trees.push({ group: tg, z });
+    }
+    disposables.push(trunkGeo, trunkMat, leafGeo, leafMat);
+
+    // Yellow Diamond Highway "POTHOLE AHEAD" Warning Signs
+    const signBoardGeo = new THREE.BoxGeometry(0.95, 0.95, 0.06);
+    const signBoardMat = new THREE.MeshStandardMaterial({ map: warningTex, roughness: 0.45 });
+    const signPostGeo = new THREE.CylinderGeometry(0.045, 0.045, 2.35, 8);
+    const signPostMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6 });
+    const signs: Array<{ group: THREE.Group; z: number }> = [];
+    for (const startZ of [-22, -70]) {
+      const sg = new THREE.Group();
+      const sp = new THREE.Mesh(signPostGeo, signPostMat);
+      sp.position.y = 1.15;
+      sp.castShadow = true;
+      const sb = new THREE.Mesh(signBoardGeo, signBoardMat);
+      sb.position.set(0, 2.25, 0);
+      sb.rotation.z = Math.PI / 4;
+      sb.castShadow = true;
+      sg.add(sp, sb);
+      sg.position.set(ROAD_WIDTH / 2 + 1.05, 0, startZ);
+      scene.add(sg);
+      signs.push({ group: sg, z: startZ });
+    }
+    disposables.push(signBoardGeo, signBoardMat, signPostGeo, signPostMat);
+
+    // Moving dashed yellow center markers + reflective cat's-eye studs
     const dashGeo = new THREE.PlaneGeometry(0.16, 2.2);
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
     const studGeo = new THREE.BoxGeometry(0.16, 0.035, 0.16);
@@ -477,17 +382,13 @@ export function RoadScene3D({
       opacity: 0.1,
       depthWrite: false,
     });
-
-    interface LampUnit {
-      group: THREE.Group;
-      z: number;
-    }
-    const lamps: LampUnit[] = [];
+    const lamps: Array<{ group: THREE.Group; z: number }> = [];
     for (let i = 0; i < POLE_COUNT; i++) {
       for (const side of [-1, 1] as const) {
         const g = new THREE.Group();
         const mast = new THREE.Mesh(poleGeo, poleMat);
         mast.position.set(side * (ROAD_WIDTH / 2 + 0.55), 2.7, 0);
+        mast.castShadow = true;
         const arm = new THREE.Mesh(armGeo, poleMat);
         arm.position.set(side * (ROAD_WIDTH / 2 - 0.12), 5.35, 0);
         const bulb = new THREE.Mesh(bulbGeo, bulbMat);
@@ -509,7 +410,7 @@ export function RoadScene3D({
     const scanBeamMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       depthWrite: false,
     });
     const scanBeam = new THREE.Mesh(scanBeamGeo, scanBeamMat);
@@ -521,7 +422,7 @@ export function RoadScene3D({
     const curtainMat = new THREE.MeshBasicMaterial({
       color: 0xfbbf24,
       transparent: true,
-      opacity: 0.09,
+      opacity: 0.08,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -531,23 +432,20 @@ export function RoadScene3D({
     scene.add(scanCurtain);
     disposables.push(scanBeamGeo, scanBeamMat, curtainGeo, curtainMat);
 
-    // Repair Resurfacing Beam + Safety Cones Geometry
+    // Articulated 3D Municipal Road Roller / Patching Vehicle (Crew Repair Mode)
+    const crewRoller = buildCrewRollerMesh(disposables);
+    crewRoller.group.position.set(0.6, 0, REPAIR_BEAM_Z - 1.1);
+    crewRoller.group.visible = false;
+    scene.add(crewRoller.group);
+
+    // Safety Cone Geometry
     const coneGeo = new THREE.ConeGeometry(0.16, 0.46, 10);
     const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
     const collarGeo = new THREE.CylinderGeometry(0.085, 0.115, 0.11, 10);
     const collarMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     disposables.push(coneGeo, coneMat, collarGeo, collarMat);
 
-    // Pooled 3D Distress Entities (Damage mesh + Repaired HMA Patch + Cones)
-    const rimRingGeo = new THREE.RingGeometry(0.36, 0.54, 22);
-    const rimRingMat = new THREE.MeshBasicMaterial({
-      color: 0x9ca3af,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    disposables.push(rimRingGeo, rimRingMat);
-
+    // Pooled Sculpted 3D Distress Entities
     interface DefectUnit {
       spec: DefectSpec;
       z: number;
@@ -557,10 +455,10 @@ export function RoadScene3D({
       wasCounted: boolean;
     }
 
-    const haloGeo = new THREE.RingGeometry(0.68, 0.78, 24);
+    const haloGeo = new THREE.RingGeometry(0.72, 0.84, 24);
     disposables.push(haloGeo);
 
-    const defects: DefectUnit[] = DEFECT_SPECS.map((spec) => {
+    const defects: DefectUnit[] = DEFECT_SPECS.map((spec, idx) => {
       const tex =
         spec.kind === "D40"
           ? potholeTex
@@ -585,18 +483,15 @@ export function RoadScene3D({
       damageGroup.add(dmgMesh);
 
       if (spec.kind === "D40") {
-        // Raised gravel shoulder halo around recessed pothole
-        const rim = new THREE.Mesh(rimRingGeo, rimRingMat);
-        rim.rotation.x = -Math.PI / 2;
-        rim.scale.set(spec.width * 0.85, spec.length * 0.85, 1);
-        rim.position.y = 0.009;
-        damageGroup.add(rim);
+        // Real extruded 3D crater lip + broken asphalt chunks with cast shadows
+        const sculpted = buildSculptedCraterMesh(spec.width, spec.length, 400 + idx * 97, disposables);
+        damageGroup.add(sculpted);
       }
 
       damageGroup.position.set(spec.laneX, 0, spec.zStart);
       scene.add(damageGroup);
 
-      // Sealed HMA Patch + Safety Cones
+      // Sealed Fresh HMA Patch + Safety Cones
       const patchGroup = new THREE.Group();
       const pGeo = new THREE.PlaneGeometry(spec.width * 1.18, spec.length * 1.18);
       const pMat = new THREE.MeshBasicMaterial({
@@ -609,19 +504,19 @@ export function RoadScene3D({
       disposables.push(pGeo, pMat);
       const pMesh = new THREE.Mesh(pGeo, pMat);
       pMesh.rotation.x = -Math.PI / 2;
-      pMesh.position.y = 0.014;
+      pMesh.position.y = 0.015;
       patchGroup.add(pMesh);
 
-      // Pair of crisp 3D traffic cones beside repaired patch
       for (const offset of [-1, 1] as const) {
         const coneHolder = new THREE.Group();
         const cone = new THREE.Mesh(coneGeo, coneMat);
         cone.position.y = 0.23;
+        cone.castShadow = true;
         const collar = new THREE.Mesh(collarGeo, collarMat);
         collar.position.y = 0.26;
         coneHolder.add(cone, collar);
         coneHolder.position.set(
-          Math.sign(spec.laneX || 1) * (spec.width * 0.52),
+          Math.sign(spec.laneX || 1) * (spec.width * 0.54),
           0,
           offset * (spec.length * 0.45)
         );
@@ -631,7 +526,6 @@ export function RoadScene3D({
       patchGroup.visible = false;
       scene.add(patchGroup);
 
-      // Ground scan highlight ring
       const haloMat = new THREE.MeshBasicMaterial({
         color: spec.kind === "D40" ? 0xf97316 : 0xf59e0b,
         transparent: true,
@@ -642,7 +536,7 @@ export function RoadScene3D({
       const scanHalo = new THREE.Mesh(haloGeo, haloMat);
       scanHalo.rotation.x = -Math.PI / 2;
       scanHalo.scale.set(spec.width * 0.9, spec.length * 0.9, 1);
-      scanHalo.position.set(spec.laneX, 0.016, spec.zStart);
+      scanHalo.position.set(spec.laneX, 0.017, spec.zStart);
       scene.add(scanHalo);
 
       return {
@@ -655,37 +549,48 @@ export function RoadScene3D({
       };
     });
 
-    // Apply Light vs Dark theme look to Three.js lights, fog & materials
     function syncTheme() {
       const dark = document.documentElement.classList.contains("dark");
       if (dark) {
-        fog.color.setHex(0x0f141d);
-        fog.density = 0.021;
+        fog.color.setHex(0x0c111b);
+        fog.density = 0.0125;
         hemiLight.color.setHex(0x3b4d70);
         hemiLight.groundColor.setHex(0x0c0e12);
         hemiLight.intensity = 0.62;
         sunLight.color.setHex(0x88a8d8);
-        sunLight.intensity = 0.42;
-        headLight.intensity = 18;
+        sunLight.intensity = 0.45;
+        sunLight.castShadow = false;
+        headLight.intensity = 20;
         roadMat.color.setHex(0x9ea5b2);
-        shoulderMat.color.setHex(0x16191f);
+        terrainMat.color.setHex(0x18211b);
+        leafMat.color.setHex(0x1e3824);
+        mtnMat.color.setHex(0x18202c);
+        bldgMat.color.setHex(0x0f172a);
+        bldgMat.emissive.setHex(0xfbbf24);
+        bldgMat.emissiveIntensity = 0.95;
         kerbMat.color.setHex(0x474e59);
         poolMat.opacity = 0.68;
         bulbMat.color.setHex(0xfbbf24);
         renderer!.toneMappingExposure = 1.08;
       } else {
-        fog.color.setHex(0xe5ecf4);
-        fog.density = 0.014;
+        fog.color.setHex(0xdce8f5);
+        fog.density = 0.011;
         hemiLight.color.setHex(0xe0eeff);
-        hemiLight.groundColor.setHex(0x5b6069);
+        hemiLight.groundColor.setHex(0x5b6458);
         hemiLight.intensity = 1.25;
-        sunLight.color.setHex(0xfff5e4);
-        sunLight.intensity = 2.05;
+        sunLight.color.setHex(0xfff4df);
+        sunLight.intensity = 2.25;
+        sunLight.castShadow = true;
         headLight.intensity = 0;
         roadMat.color.setHex(0xffffff);
-        shoulderMat.color.setHex(0x525864);
+        terrainMat.color.setHex(0x526b46);
+        leafMat.color.setHex(0x3d7337);
+        mtnMat.color.setHex(0x64748b);
+        bldgMat.color.setHex(0x94a3b8);
+        bldgMat.emissive.setHex(0x000000);
+        bldgMat.emissiveIntensity = 0;
         kerbMat.color.setHex(0xcbd2dc);
-        poolMat.opacity = 0.05;
+        poolMat.opacity = 0.04;
         bulbMat.color.setHex(0xe2e8f0);
         renderer!.toneMappingExposure = 0.96;
       }
@@ -698,9 +603,8 @@ export function RoadScene3D({
       attributeFilter: ["class"],
     });
 
-    // ResizeObserver for crisp responsive viewport
     let viewW = container.clientWidth || 640;
-    let viewH = container.clientHeight || 260;
+    let viewH = container.clientHeight || 280;
     function handleResize() {
       if (!container || !renderer) return;
       viewW = Math.max(240, container.clientWidth);
@@ -713,7 +617,6 @@ export function RoadScene3D({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    // Subtle interactive pointer camera tilt
     let targetPtrX = 0;
     let targetPtrY = 0;
     let curPtrX = 0;
@@ -731,7 +634,6 @@ export function RoadScene3D({
     container.addEventListener("pointermove", onPointerMove);
     container.addEventListener("pointerleave", onPointerLeave);
 
-    // Scratch vectors for zero-allocation 60 FPS 3D->2D bounding reticle projection
     const vCenter = new THREE.Vector3();
     const vCorner = new THREE.Vector3();
 
@@ -750,21 +652,18 @@ export function RoadScene3D({
       lastTime = now;
 
       const isRepair = modeRef.current === "repair";
-      const speed = reduceMotion ? 0 : isRepair ? 6.4 : 9.4;
+      const speed = reduceMotion ? 0 : isRepair ? 6.2 : 9.4;
 
-      // Smooth camera gimbal
       const lerpAlpha = 1 - Math.exp(-dt * 6);
       curPtrX += (targetPtrX - curPtrX) * lerpAlpha;
       curPtrY += (targetPtrY - curPtrY) * lerpAlpha;
       camera.position.x = 0.35 + curPtrX * 0.95;
-      camera.position.y = 2.35 - curPtrY * 0.32;
-      camera.lookAt(curPtrX * 0.45, 0.32 - curPtrY * 0.4, -24);
+      camera.position.y = 2.45 - curPtrY * 0.32;
+      camera.lookAt(curPtrX * 0.45, 0.42 - curPtrY * 0.4, -24);
 
-      // Scroll asphalt grain UV seamlessly
-      asphaltTex.offset.y = (asphaltTex.offset.y - (speed * dt) / 8.57) % 1;
+      asphaltTex.offset.y = (asphaltTex.offset.y - (speed * dt) / 8.85) % 1;
       asphaltBump.offset.y = asphaltTex.offset.y;
 
-      // Move dashes, studs & poles
       for (const d of dashes) {
         d.position.z += speed * dt;
         if (d.position.z > 8) d.position.z -= WRAP_DISTANCE;
@@ -773,24 +672,68 @@ export function RoadScene3D({
         s.position.z += speed * dt;
         if (s.position.z > 8) s.position.z -= WRAP_DISTANCE;
       }
+      for (const p of posts) {
+        p.position.z += speed * dt;
+        if (p.position.z > 8) p.position.z -= WRAP_DISTANCE;
+      }
       for (const l of lamps) {
         l.z += speed * dt;
         if (l.z > 8) l.z -= WRAP_DISTANCE;
         l.group.position.z = l.z;
       }
+      for (const t of trees) {
+        t.z += speed * dt;
+        if (t.z > 8) t.z -= WRAP_DISTANCE;
+        t.group.position.z = t.z;
+      }
+      for (const sg of signs) {
+        sg.z += speed * dt;
+        if (sg.z > 8) sg.z -= WRAP_DISTANCE;
+        sg.group.position.z = sg.z;
+      }
 
-      // Sweep optical LiDAR curtain or anchor Hot-Mix Resurfacing beam
       const sweepZ = isRepair
         ? REPAIR_BEAM_Z
-        : -12.8 + Math.sin(now * 0.0019) * 5.2;
+        : -12.6 + Math.sin(now * 0.0019) * 5.2;
       scanBeam.position.z = sweepZ;
       scanCurtain.position.z = sweepZ;
       scanBeamMat.color.setHex(isRepair ? 0x10b981 : 0xf59e0b);
       curtainMat.color.setHex(isRepair ? 0x34d399 : 0xfbbf24);
-      scanBeamMat.opacity = isRepair ? 0.56 : 0.42;
+      scanBeamMat.opacity = isRepair ? 0.56 : 0.44;
 
-      // Move & project defects
+      // Animate 3D Municipal Roller in Crew Repair mode
+      crewRoller.group.visible = isRepair;
+      if (isRepair) {
+        // Find next approaching defect ahead of roller so roller steers across lane smoothly
+        let nextTargetX = 0;
+        let minAheadDist = 999;
+        for (const d of defects) {
+          const distAhead = REPAIR_BEAM_Z - d.z;
+          if (distAhead > -2.5 && distAhead < minAheadDist) {
+            minAheadDist = distAhead;
+            nextTargetX = d.spec.laneX;
+          }
+        }
+        crewRoller.group.position.x += (nextTargetX - crewRoller.group.position.x) * Math.min(1, dt * 2.8);
+        crewRoller.drum.rotation.x += dt * 4.5;
+        const beaconMat = crewRoller.beacon.material as THREE.MeshBasicMaterial;
+        beaconMat.color.setHex(Math.sin(now * 0.012) > 0 ? 0xf97316 : 0xfef08a);
+      }
+
       camera.updateMatrixWorld();
+
+      interface ProjectedCandidate {
+        idx: number;
+        z: number;
+        sx: number;
+        sy: number;
+        bw: number;
+        bh: number;
+        fade: number;
+        isSealed: boolean;
+      }
+      const candidates: ProjectedCandidate[] = [];
+
       defects.forEach((def, idx) => {
         def.z += speed * dt;
         if (def.z > 6) {
@@ -802,7 +745,7 @@ export function RoadScene3D({
         def.scanHalo.position.z = def.z;
 
         const patchedProgress = isRepair
-          ? THREE.MathUtils.clamp((def.z - (REPAIR_BEAM_Z - 1.2)) / 2.4, 0, 1)
+          ? THREE.MathUtils.clamp((def.z - (REPAIR_BEAM_Z - 1.0)) / 2.2, 0, 1)
           : 0;
 
         if (patchedProgress > 0.02) {
@@ -813,17 +756,16 @@ export function RoadScene3D({
             0.35 + patchedProgress * 0.65
           );
           def.damageGroup.visible = patchedProgress < 0.85;
-          def.damageGroup.scale.setScalar(1 - patchedProgress * 0.7);
+          def.damageGroup.scale.setScalar(1 - patchedProgress * 0.72);
         } else {
           def.patchGroup.visible = false;
           def.damageGroup.visible = true;
           def.damageGroup.scale.setScalar(1);
         }
 
-        // Glow halo when inside optical scan zone
         const distToBeam = Math.abs(def.z - sweepZ);
         const haloMat = def.scanHalo.material as THREE.MeshBasicMaterial;
-        const inScanZone = def.z < -2.2 && def.z > -32;
+        const inScanZone = def.z < -2.4 && def.z > -26;
         if (inScanZone && distToBeam < 4.5) {
           haloMat.opacity = (1 - distToBeam / 4.5) * 0.65;
           haloMat.color.setHex(
@@ -842,62 +784,83 @@ export function RoadScene3D({
           haloMat.opacity = 0;
         }
 
-        // Screen-projected 2D lock-on reticle (direct GPU transform, zero React overhead)
-        const boxEl = boxRefs.current[idx];
-        const tagEl = tagRefs.current[idx];
-        if (!boxEl || !tagEl) return;
-
-        if (def.z > -2.6 || def.z < -36) {
-          boxEl.style.opacity = "0";
-          return;
-        }
+        if (def.z > -2.8 || def.z < -25.5) return;
 
         vCenter.set(def.spec.laneX, 0.05, def.z).project(camera);
         vCorner
           .set(
             def.spec.laneX + def.spec.width * 0.56,
-            0.42,
+            0.44,
             def.z - def.spec.length * 0.42
           )
           .project(camera);
 
-        if (vCenter.z > 1 || vCenter.z < -1) {
-          boxEl.style.opacity = "0";
-          return;
-        }
+        if (vCenter.z > 1 || vCenter.z < -1) return;
 
         const sx = (vCenter.x * 0.5 + 0.5) * viewW;
         const sy = (-vCenter.y * 0.5 + 0.5) * viewH;
         const ex = (vCorner.x * 0.5 + 0.5) * viewW;
         const ey = (-vCorner.y * 0.5 + 0.5) * viewH;
+        const bw = THREE.MathUtils.clamp(Math.abs(ex - sx) * 2.05, 48, 175);
+        const bh = THREE.MathUtils.clamp(Math.abs(sy - ey) * 1.65, 26, 94);
 
-        const bw = THREE.MathUtils.clamp(Math.abs(ex - sx) * 2.05, 44, 180);
-        const bh = THREE.MathUtils.clamp(Math.abs(sy - ey) * 1.65, 24, 96);
+        if (sx < -30 || sx > viewW + 30 || sy < 24 || sy > viewH + 15) return;
 
-        if (sx < -40 || sx > viewW + 40 || sy < 14 || sy > viewH + 20) {
-          boxEl.style.opacity = "0";
-          return;
-        }
+        const fadeNear = THREE.MathUtils.clamp((-def.z - 2.8) / 3.2, 0, 1);
+        const fadeFar = THREE.MathUtils.clamp((def.z + 25.5) / 5.5, 0, 1);
+        candidates.push({
+          idx,
+          z: def.z,
+          sx,
+          sy,
+          bw,
+          bh,
+          fade: fadeNear * fadeFar,
+          isSealed: patchedProgress > 0.55,
+        });
+      });
 
-        const fadeNear = THREE.MathUtils.clamp((-def.z - 2.6) / 3.5, 0, 1);
-        const fadeFar = THREE.MathUtils.clamp((def.z + 36) / 7.5, 0, 1);
-        boxEl.style.opacity = (fadeNear * fadeFar).toFixed(2);
-        boxEl.style.width = `${bw.toFixed(1)}px`;
-        boxEl.style.height = `${bh.toFixed(1)}px`;
-        boxEl.style.transform = `translate3d(${(sx - bw / 2).toFixed(1)}px, ${(sy - bh / 2).toFixed(1)}px, 0)`;
+      // Front-to-back sort & anti-overlap label suppression
+      candidates.sort((a, b) => b.z - a.z);
+      const shown = new Set<number>();
+      const placedCenters: Array<{ sx: number; sy: number }> = [];
 
-        const isSealed = patchedProgress > 0.55;
-        const accentColor = isSealed
+      for (const c of candidates) {
+        const overlapsCloser = placedCenters.some(
+          (p) => Math.abs(p.sx - c.sx) < 88 && Math.abs(p.sy - c.sy) < 38
+        );
+        if (overlapsCloser) continue;
+        placedCenters.push({ sx: c.sx, sy: c.sy });
+        shown.add(c.idx);
+
+        const boxEl = boxRefs.current[c.idx];
+        const tagEl = tagRefs.current[c.idx];
+        if (!boxEl || !tagEl) continue;
+
+        const spec = DEFECT_SPECS[c.idx];
+        boxEl.style.opacity = c.fade.toFixed(2);
+        boxEl.style.width = `${c.bw.toFixed(1)}px`;
+        boxEl.style.height = `${c.bh.toFixed(1)}px`;
+        boxEl.style.transform = `translate3d(${(c.sx - c.bw / 2).toFixed(1)}px, ${(c.sy - c.bh / 2).toFixed(1)}px, 0)`;
+
+        const accentColor = c.isSealed
           ? "#10b981"
-          : def.spec.kind === "D40"
+          : spec.kind === "D40"
             ? "#f97316"
             : "#f59e0b";
         boxEl.style.borderColor = accentColor;
         tagEl.style.backgroundColor = accentColor;
-        tagEl.textContent = isSealed
+        tagEl.textContent = c.isSealed
           ? "Patched · Audited"
-          : `${def.spec.label} · ${def.spec.conf}`;
-      });
+          : `${spec.label} · ${spec.conf}`;
+      }
+
+      for (let idx = 0; idx < DEFECT_SPECS.length; idx++) {
+        if (!shown.has(idx)) {
+          const boxEl = boxRefs.current[idx];
+          if (boxEl) boxEl.style.opacity = "0";
+        }
+      }
 
       renderer!.render(scene, camera);
       if (!reduceMotion) {
@@ -927,7 +890,7 @@ export function RoadScene3D({
     return (
       <div
         className={`flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] ${
-          compact ? "h-52 sm:h-56" : "h-60 sm:h-72"
+          compact ? "h-52 sm:h-56" : "h-64 sm:h-72"
         }`}
       >
         3D WebGL preview unavailable on this browser profile — CV detection studio remains active.
@@ -939,10 +902,11 @@ export function RoadScene3D({
     <div
       ref={hostRef}
       className={`relative w-full cursor-grab overflow-hidden rounded-lg border border-black/15 active:cursor-grabbing dark:border-white/10 ${
-        compact ? "h-52 sm:h-56" : "h-60 sm:h-72"
-      } bg-gradient-to-b from-[#c7dcf6] via-[#e5ecf4] to-[#525864] dark:from-[#070a11] dark:via-[#111724] dark:to-[#181c24]`}
+        compact ? "h-52 sm:h-56" : "h-64 sm:h-72"
+      } bg-gradient-to-b from-[#9dc5ef] via-[#dce8f5] to-[#525864] dark:from-[#060912] dark:via-[#111927] dark:to-[#181c24]`}
     >
       <div ref={canvasHostRef} className="absolute inset-0" />
+
       {/* Projected 3D->2D Live Lock-On Bounding Reticles */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {DEFECT_SPECS.map((spec, idx) => (
