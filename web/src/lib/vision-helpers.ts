@@ -33,7 +33,7 @@ export const REVIEW_STATUS_META: Record<
   pending: { label: "Pending review", stroke: "#f59e0b", badgeVariant: "warning" },
   confirmed: { label: "Confirmed", stroke: "#10b981", badgeVariant: "success" },
   rejected: { label: "Rejected", stroke: "#ef4444", badgeVariant: "danger" },
-  uncertain: { label: "Uncertain", stroke: "#38bdf8", badgeVariant: "info" },
+  uncertain: { label: "Uncertain", stroke: "#fb923c", badgeVariant: "warning" },
 };
 
 export function validateImageUploadMeta(

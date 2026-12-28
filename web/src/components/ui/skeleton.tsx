@@ -7,7 +7,7 @@ export function Skeleton({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-[#172334]", className)}
+      className={cn("animate-pulse rounded-md bg-[#1c1f24]", className)}
       {...props}
     />
   );

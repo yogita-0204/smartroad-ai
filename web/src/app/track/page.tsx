@@ -3,7 +3,7 @@ import { CitizenTrackClient } from "@/components/vision/CitizenTrackClient";
 
 export default function CitizenTrackPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-xs text-[#94a3b8]">Loading tracker...</div>}>
+    <Suspense fallback={<div className="p-6 text-xs text-[#a1a1aa]">Loading tracker...</div>}>
       <CitizenTrackClient />
     </Suspense>
   );

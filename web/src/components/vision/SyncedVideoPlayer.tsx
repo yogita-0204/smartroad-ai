@@ -48,7 +48,7 @@ export function SyncedVideoPlayer({
 
   return (
     <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-md border border-[#22324a] bg-black">
+      <div className="relative overflow-hidden rounded-md border border-[#343944] bg-black">
         <video
           ref={videoRef}
           controls
@@ -90,7 +90,7 @@ export function SyncedVideoPlayer({
                     y={rect.y}
                     width={rect.width}
                     height={rect.height}
-                    fill={isSel ? "rgba(56, 189, 248, 0.14)" : "transparent"}
+                    fill={isSel ? "rgba(245, 158, 11, 0.14)" : "transparent"}
                     stroke={meta.stroke}
                     strokeWidth={isSel ? 3.5 : 2}
                   />
@@ -101,7 +101,7 @@ export function SyncedVideoPlayer({
                     fontSize={Math.max(13, Math.round(videoDims.w * 0.022))}
                     fontWeight="600"
                     paintOrder="stroke"
-                    stroke="#0b111b"
+                    stroke="#0c0d0f"
                     strokeWidth={3.5}
                   >
                     {pred.track_id ? `T#${pred.track_id} ` : ""}

@@ -19,6 +19,7 @@ import type { UserAccount } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { RoadCorridorHero } from "@/components/ui/RoadCorridorHero";
 
 type PortalRole = "citizen" | "municipal_officer" | "field_crew";
 
@@ -179,13 +180,17 @@ export function LoginClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 py-2">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
-          SmartRoad AI — Choose Your Workspace
-        </h1>
-        <p className="mt-1 text-sm text-[#94a3b8]">
-          Each role opens a dedicated, isolated portal: Citizens see complaint tools only, Municipal Officers see road operations &amp; audits, and Field Crews see assigned repair tasks.
-        </p>
+      <RoadCorridorHero variant="gateway" />
+
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg font-semibold tracking-tight text-[#f4f4f5]">
+            Choose Your Operations Role
+          </h2>
+          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+            Strict workspace isolation: Citizens only report &amp; track spots, Officers run audits &amp; manuals, Field Crews submit completed repairs.
+          </p>
+        </div>
       </div>
 
       {currentUser && (
@@ -193,7 +198,7 @@ export function LoginClient() {
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
-              <span className="text-[#f8fafc]">
+              <span className="text-[#f4f4f5]">
                 Signed in as <strong>{currentUser.full_name}</strong> ({currentUser.contact_id})
               </span>
               <Badge variant="info">{formatRoleLabel(currentUser.role)}</Badge>
@@ -244,22 +249,22 @@ export function LoginClient() {
                 setErrorMsg(null);
                 setCitizenMode("login");
               }}
-              className={`rounded-xl border p-4 text-left transition-colors ${
+              className={`road-card-interactive rounded-xl border p-4 text-left ${
                 isSelected
-                  ? "border-[#38bdf8] bg-[#162234]"
-                  : "border-[#1e2d44] bg-[#0f1724] hover:border-[#2a3f5f]"
+                  ? "border-[#f59e0b] bg-[#1c1f24]"
+                  : "border-[#282c34] bg-[#141619] hover:border-[#343944]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#1e2d44] bg-[#080d16] text-[#38bdf8]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#282c34] bg-[#0c0d0f] text-[#fbbf24]">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <Badge variant={isSelected ? "info" : "neutral"}>
                   {isSelected ? "Selected Portal" : formatRoleLabel(portal.role)}
                 </Badge>
               </div>
-              <div className="mt-3 text-sm font-semibold text-[#f8fafc]">{portal.title}</div>
-              <p className="mt-1 text-xs leading-relaxed text-[#94a3b8]">{portal.subtitle}</p>
+              <div className="mt-3 text-sm font-semibold text-[#f4f4f5]">{portal.title}</div>
+              <p className="mt-1 text-xs leading-relaxed text-[#a1a1aa]">{portal.subtitle}</p>
             </button>
           );
         })}
@@ -271,7 +276,7 @@ export function LoginClient() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <ActiveIcon className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+                <ActiveIcon className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                 {selectedPortal === "citizen" && citizenMode === "register"
                   ? "Create Citizen Account"
                   : `Sign In — ${activeMeta.title}`}
@@ -284,8 +289,8 @@ export function LoginClient() {
                     onClick={() => setCitizenMode("login")}
                     className={`rounded-md px-3 py-1 font-medium ${
                       citizenMode === "login"
-                        ? "bg-[#38bdf8] text-[#080d16]"
-                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
+                        ? "bg-[#f59e0b] text-[#0c0d0f]"
+                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#f4f4f5]"
                     }`}
                   >
                     Sign In
@@ -295,8 +300,8 @@ export function LoginClient() {
                     onClick={() => setCitizenMode("register")}
                     className={`rounded-md px-3 py-1 font-medium ${
                       citizenMode === "register"
-                        ? "bg-[#38bdf8] text-[#080d16]"
-                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
+                        ? "bg-[#f59e0b] text-[#0c0d0f]"
+                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#f4f4f5]"
                     }`}
                   >
                     New Citizen
@@ -312,7 +317,7 @@ export function LoginClient() {
               {selectedPortal === "citizen" && citizenMode === "register" && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="auth-full-name" className="mb-1 block text-xs text-[#cbd5e1]">
+                    <label htmlFor="auth-full-name" className="mb-1 block text-xs text-[#d4d4d8]">
                       Full Name *
                     </label>
                     <input
@@ -323,11 +328,11 @@ export function LoginClient() {
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g., Priya Sharma"
-                      className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc]"
+                      className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-ward" className="mb-1 block text-xs text-[#cbd5e1]">
+                    <label htmlFor="auth-ward" className="mb-1 block text-xs text-[#d4d4d8]">
                       Ward / Locality (optional)
                     </label>
                     <input
@@ -336,14 +341,14 @@ export function LoginClient() {
                       value={wardCode}
                       onChange={(e) => setWardCode(e.target.value)}
                       placeholder="e.g., WARD-07"
-                      className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc]"
+                      className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-contact" className="mb-1 block text-xs text-[#cbd5e1]">
+                <label htmlFor="auth-contact" className="mb-1 block text-xs text-[#d4d4d8]">
                   {selectedPortal === "citizen"
                     ? "Email or Phone ID *"
                     : selectedPortal === "municipal_officer"
@@ -357,12 +362,12 @@ export function LoginClient() {
                   value={contactId}
                   onChange={(e) => setContactId(e.target.value)}
                   placeholder={activeMeta.demoContact}
-                  className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc]"
+                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
                 />
               </div>
 
               <div>
-                <label htmlFor="auth-password" className="mb-1 block text-xs text-[#cbd5e1]">
+                <label htmlFor="auth-password" className="mb-1 block text-xs text-[#d4d4d8]">
                   Password *
                 </label>
                 <input
@@ -373,7 +378,7 @@ export function LoginClient() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc]"
+                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
                 />
               </div>
 
@@ -411,20 +416,20 @@ export function LoginClient() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            <ul className="space-y-2 text-[#cbd5e1]">
+            <ul className="space-y-2 text-[#d4d4d8]">
               {activeMeta.features.map((feat) => (
                 <li
                   key={feat}
-                  className="flex items-start gap-2 rounded-lg border border-[#1e2d44] bg-[#080d16] p-2.5"
+                  className="flex items-start gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] p-2.5"
                 >
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#34d399]" aria-hidden="true" />
                   <span>{feat}</span>
                 </li>
               ))}
             </ul>
-            <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-3 text-[11px] text-[#94a3b8]">
-              Demo credentials for <strong className="text-[#f8fafc]">{activeMeta.demoName}</strong>:{" "}
-              <code className="text-[#38bdf8]">{activeMeta.demoContact}</code>
+            <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3 text-[11px] text-[#a1a1aa]">
+              Demo credentials for <strong className="text-[#f4f4f5]">{activeMeta.demoName}</strong>:{" "}
+              <code className="text-[#fbbf24]">{activeMeta.demoContact}</code>
             </div>
           </CardContent>
         </Card>

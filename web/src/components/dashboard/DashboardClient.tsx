@@ -14,6 +14,7 @@ import { getDashboardSummary } from "@/lib/api";
 import type { DashboardSummary } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { RoadCorridorHero } from "@/components/ui/RoadCorridorHero";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KpiStrip } from "@/components/dashboard/KpiStrip";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
@@ -27,7 +28,7 @@ const QUICK_WORKFLOWS = [
       "Upload road photos to detect potholes and cracks, verify boxes, and save crew notes.",
     action: "Open Image Studio",
     icon: ImageIcon,
-    accent: "text-[#38bdf8] bg-[#38bdf8]/10 border-[#38bdf8]/25",
+    accent: "text-[#fbbf24] bg-[#f59e0b]/12 border-[#f59e0b]/30",
   },
   {
     href: "/inspect/video",
@@ -36,7 +37,7 @@ const QUICK_WORKFLOWS = [
       "Scan dashcam footage frame-by-frame, group repeated potholes into tracks, and review keyframes.",
     action: "Open Video Workspace",
     icon: Video,
-    accent: "text-[#10b981] bg-[#10b981]/10 border-[#10b981]/25",
+    accent: "text-[#34d399] bg-[#10b981]/12 border-[#10b981]/30",
   },
   {
     href: "/guidance",
@@ -45,7 +46,7 @@ const QUICK_WORKFLOWS = [
       "Query loaded FHWA asphalt and concrete repair standards with exact page-number citations.",
     action: "Ask Maintenance AI",
     icon: BookOpenCheck,
-    accent: "text-[#fbbf24] bg-[#fbbf24]/10 border-[#fbbf24]/25",
+    accent: "text-[#fb923c] bg-[#f97316]/12 border-[#f97316]/30",
   },
 ];
 
@@ -73,15 +74,21 @@ export function DashboardClient() {
 
   return (
     <div className="space-y-8">
-      {/* Calm Header */}
+      <RoadCorridorHero
+        variant="compact"
+        badgeText="Municipal PWD Command"
+        headline="Road Inspection Operations"
+        subline="Scan highway corridors, confirm AI-flagged potholes and cracks, assign gangs, and audit completed lane repairs."
+      />
+
+      {/* Action Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
-            Inspection Operations
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
-            Start a new road inspection, verify AI-flagged potholes and cracks,
-            and review confirmed damage counts across your survey archive.
+          <h2 className="font-display text-lg font-semibold tracking-tight text-[#f4f4f5]">
+            Inspection Workflows &amp; Survey Pulse
+          </h2>
+          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+            Launch an inspection or filter pending detections below.
           </p>
         </div>
         <Button
@@ -107,7 +114,7 @@ export function DashboardClient() {
             <Link
               key={wf.href}
               href={wf.href}
-              className="group flex flex-col justify-between rounded-xl border border-[#1e2d44] bg-[#0f1724] p-5 transition-all duration-150 hover:border-[#324869] hover:bg-[#131e30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+              className="road-card-interactive group flex flex-col justify-between rounded-xl border border-[#282c34] bg-[#141619] p-5 hover:border-[#f59e0b]/45 hover:bg-[#1c1f24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f59e0b]"
             >
               <div>
                 <div className="flex items-center gap-3">
@@ -116,15 +123,15 @@ export function DashboardClient() {
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  <h2 className="text-sm font-semibold text-[#f8fafc]">
+                  <h2 className="text-sm font-semibold text-[#f4f4f5]">
                     {wf.title}
                   </h2>
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#94a3b8]">
+                <p className="mt-3 text-xs leading-relaxed text-[#a1a1aa]">
                   {wf.description}
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#38bdf8]">
+              <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#fbbf24]">
                 <span>{wf.action}</span>
                 <ArrowRight
                   className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -159,10 +166,10 @@ export function DashboardClient() {
                 aria-hidden="true"
               />
               <div>
-                <h2 className="text-sm font-semibold text-[#f1f5f9]">
+                <h2 className="text-sm font-semibold text-[#f4f4f5]">
                   Cannot reach inspection backend
                 </h2>
-                <p className="mt-1 text-xs text-[#94a3b8]">{error}</p>
+                <p className="mt-1 text-xs text-[#a1a1aa]">{error}</p>
               </div>
             </div>
             <Button variant="secondary" size="sm" onClick={() => void load()}>

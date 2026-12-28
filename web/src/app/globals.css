@@ -1,19 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #080d16;
-  --bg-surface: #0f1724;
-  --bg-elevated: #162234;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-primary: #38bdf8;
-  --accent-primary-dim: rgba(56, 189, 248, 0.12);
+  --bg-canvas: #0c0d0f;
+  --bg-surface: #141619;
+  --bg-elevated: #1c1f24;
+  --border-subtle: #282c34;
+  --border-strong: #343944;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-amber: #f59e0b;
+  --accent-amber-bright: #fbbf24;
+  --accent-orange: #f97316;
   --status-confirmed: #10b981;
   --status-pending: #f59e0b;
   --status-rejected: #ef4444;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @theme inline {
@@ -23,7 +26,8 @@
   --color-border-subtle: var(--border-subtle);
   --color-foreground: var(--text-primary);
   --color-muted-foreground: var(--text-secondary);
-  --color-accent-cyan: var(--accent-primary);
+  --color-accent-amber: var(--accent-amber);
+  --font-display: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
 }
@@ -38,12 +42,17 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  selection-background-color: rgba(56, 189, 248, 0.25);
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
 }
 
 ::selection {
-  background-color: rgba(56, 189, 248, 0.24);
-  color: #f8fafc;
+  background-color: rgba(245, 158, 11, 0.28);
+  color: #f4f4f5;
 }
 
 ::-webkit-scrollbar {
@@ -52,18 +61,125 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #080d16;
+  background: #0c0d0f;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e2d44;
+  background: #282c34;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #324869;
+  background: #3f4654;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Signature Road & Highway Motion (Compositor-only transform & opacity) */
+@keyframes roadDashFlow {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-64px);
+  }
+}
+
+@keyframes roadScannerSweep {
+  0% {
+    transform: translateX(-10%);
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(108%);
+    opacity: 0.7;
+  }
+}
+
+@keyframes roadEnterFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes roadPulseBeacon {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+.road-dash-flow {
+  animation: roadDashFlow 2.2s linear infinite;
+  will-change: transform;
+}
+
+.road-scanner-sweep {
+  animation: roadScannerSweep 4.2s var(--ease-in-out) infinite;
+  will-change: transform, opacity;
+}
+
+.road-enter {
+  animation: roadEnterFade 240ms var(--ease-out) both;
+}
+
+.road-beacon {
+  animation: roadPulseBeacon 2.4s var(--ease-in-out) infinite;
+}
+
+.road-stripe-trim {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.75) 0px,
+    rgba(245, 158, 11, 0.75) 18px,
+    transparent 18px,
+    transparent 32px
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .road-card-interactive {
+    transition: transform 180ms var(--ease-out), border-color 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
+  }
+  .road-card-interactive:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .road-dash-flow,
+  .road-scanner-sweep,
+  .road-beacon {
+    animation: none !important;
+  }
+  .road-enter {
+    animation: roadEnterFade 150ms ease-out both;
+  }
+  @keyframes roadEnterFade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .road-card-interactive:hover {
+    transform: none;
+  }
 }

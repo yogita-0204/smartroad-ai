@@ -33,7 +33,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
         </div>
         <Link
           href="/inspections"
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#38bdf8] hover:underline"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#fbbf24] hover:underline"
         >
           View full archive ({summary.total_inspections})
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -44,12 +44,12 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
         {recent_inspections.length === 0 ? (
           <div
             role="status"
-            className="rounded-lg border border-dashed border-[#1e2d44] bg-[#080d16]/70 p-8 text-center"
+            className="rounded-lg border border-dashed border-[#282c34] bg-[#0c0d0f]/70 p-8 text-center"
           >
-            <p className="text-sm font-medium text-[#f1f5f9]">
+            <p className="text-sm font-medium text-[#f4f4f5]">
               No inspections recorded yet
             </p>
-            <p className="mt-1 text-xs text-[#94a3b8]">
+            <p className="mt-1 text-xs text-[#a1a1aa]">
               Use &ldquo;Inspect Road Photo&rdquo; or &ldquo;Analyze Survey Video&rdquo; above to create your first saved inspection.
             </p>
           </div>
@@ -57,7 +57,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#1e2d44] text-[#94a3b8]">
+                <tr className="border-b border-[#282c34] text-[#a1a1aa]">
                   <th className="py-2.5 pr-4 font-medium">Inspection</th>
                   <th className="py-2.5 pr-4 font-medium">Road / Priority</th>
                   <th className="py-2.5 pr-4 font-medium">AI Findings</th>
@@ -66,7 +66,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                   <th className="py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e2d44]/70">
+              <tbody className="divide-y divide-[#282c34]/70">
                 {recent_inspections.map((row) => {
                   const total = Math.max(row.prediction_count, 1);
                   const reviewedCount = Math.max(
@@ -82,11 +82,11 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                   return (
                     <tr
                       key={row.id}
-                      className="transition-colors hover:bg-[#162234]/45"
+                      className="transition-colors hover:bg-[#1c1f24]/45"
                     >
                       <td className="py-3.5 pr-4">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1e2d44] bg-[#080d16] text-[#38bdf8]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#282c34] bg-[#0c0d0f] text-[#fbbf24]">
                             {isVideo ? (
                               <Video className="h-4 w-4" aria-hidden="true" />
                             ) : (
@@ -97,15 +97,15 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                             <div className="flex items-center gap-2">
                               <Link
                                 href={`/inspections/${row.id}`}
-                                className="font-mono text-xs font-semibold text-[#f8fafc] hover:text-[#38bdf8]"
+                                className="font-mono text-xs font-semibold text-[#f4f4f5] hover:text-[#fbbf24]"
                               >
                                 #{row.id}
                               </Link>
-                              <span className="rounded bg-[#162234] px-1.5 py-0.5 text-[10px] font-medium text-[#cbd5e1]">
+                              <span className="rounded bg-[#1c1f24] px-1.5 py-0.5 text-[10px] font-medium text-[#d4d4d8]">
                                 {isVideo ? "Video" : "Photo"}
                               </span>
                             </div>
-                            <div className="mt-0.5 max-w-[170px] truncate text-[11px] text-[#94a3b8] xl:max-w-[240px]">
+                            <div className="mt-0.5 max-w-[170px] truncate text-[11px] text-[#a1a1aa] xl:max-w-[240px]">
                               {row.media_ref}
                             </div>
                           </div>
@@ -136,22 +136,22 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                               </Badge>
                             )}
                           {row.corridor_id ? (
-                            <span className="font-mono text-[11px] text-[#cbd5e1]">
+                            <span className="font-mono text-[11px] text-[#d4d4d8]">
                               {row.corridor_id}
                             </span>
                           ) : !row.triage_priority && row.repair_status !== "resolved" ? (
-                            <span className="text-[#64748b]">—</span>
+                            <span className="text-[#71717a]">—</span>
                           ) : null}
                         </div>
                       </td>
 
-                      <td className="py-3.5 pr-4 whitespace-nowrap font-mono text-xs text-[#f1f5f9] tabular-nums">
+                      <td className="py-3.5 pr-4 whitespace-nowrap font-mono text-xs text-[#f4f4f5] tabular-nums">
                         {row.prediction_count} {row.prediction_count === 1 ? "box" : "boxes"}
                       </td>
 
                       <td className="py-3.5 pr-4">
                         {row.prediction_count === 0 ? (
-                          <span className="text-[11px] text-[#64748b]">
+                          <span className="text-[11px] text-[#71717a]">
                             0 AI detections
                           </span>
                         ) : (
@@ -164,7 +164,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                                 {row.pending_count} pend
                               </span>
                             </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#080d16]">
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0c0d0f]">
                               <div
                                 className="h-full rounded-full bg-[#10b981]"
                                 style={{ width: `${reviewedPct}%` }}
@@ -174,14 +174,14 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                         )}
                       </td>
 
-                      <td className="hidden py-3.5 pr-4 font-mono text-[11px] text-[#94a3b8] tabular-nums xl:table-cell">
+                      <td className="hidden py-3.5 pr-4 font-mono text-[11px] text-[#a1a1aa] tabular-nums xl:table-cell">
                         {row.created_at.slice(0, 16).replace("T", " ")}
                       </td>
 
                       <td className="py-3.5 text-right">
                         <Link
                           href={`/inspections/${row.id}`}
-                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#1e2d44] bg-[#162234] px-2.5 py-1.5 text-xs font-medium text-[#f1f5f9] transition-colors hover:border-[#38bdf8]/50 hover:text-[#38bdf8]"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#282c34] bg-[#1c1f24] px-2.5 py-1.5 text-xs font-medium text-[#f4f4f5] transition-colors hover:border-[#fbbf24]/50 hover:text-[#fbbf24]"
                         >
                           Open & Review
                           <ArrowRight className="h-3 w-3" aria-hidden="true" />

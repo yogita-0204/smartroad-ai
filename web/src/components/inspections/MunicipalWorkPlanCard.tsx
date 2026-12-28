@@ -54,7 +54,7 @@ const CLASS_DISPLAY: Record<string, string> = {
 const TRIAGE_STYLE: Record<string, { badge: "danger" | "warning" | "info" | "success"; border: string }> = {
   immediate: { badge: "danger", border: "border-[#ef4444]/40" },
   scheduled: { badge: "warning", border: "border-[#f59e0b]/40" },
-  routine: { badge: "info", border: "border-[#38bdf8]/40" },
+  routine: { badge: "info", border: "border-[#fbbf24]/40" },
   clean: { badge: "success", border: "border-[#10b981]/40" },
 };
 
@@ -310,7 +310,7 @@ export function MunicipalWorkPlanCard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Wrench className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              <Wrench className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
               Municipal Action Plan &amp; Repair Verification
             </CardTitle>
             <Badge variant={isResolved ? "success" : triageMeta.badge}>
@@ -378,16 +378,16 @@ export function MunicipalWorkPlanCard({
         )}
 
         {/* 1. Readable Defect Summary + Basis */}
-        <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-4">
+        <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#cbd5e1]">
+            <span className="text-xs font-medium text-[#d4d4d8]">
               {plan?.basis === "confirmed"
                 ? "Verified Defect Counts (Human-Confirmed)"
                 : readOnlyCrew
                 ? "AI-Flagged Defect Counts (Pending Municipal Verification)"
                 : "Pending AI Preview Counts (Confirm boxes on right to lock work order)"}
             </span>
-            <span className="text-[11px] text-[#64748b]">
+            <span className="text-[11px] text-[#71717a]">
               {plan?.advisory_notice}
             </span>
           </div>
@@ -397,10 +397,10 @@ export function MunicipalWorkPlanCard({
               return (
                 <div
                   key={code}
-                  className="rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-2.5"
+                  className="rounded-md border border-[#282c34] bg-[#141619] px-3 py-2.5"
                 >
-                  <div className="text-[11px] text-[#94a3b8]">{label}</div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc] tabular-nums">
+                  <div className="text-[11px] text-[#a1a1aa]">{label}</div>
+                  <div className="mt-1 font-mono text-lg font-semibold text-[#f4f4f5] tabular-nums">
                     {cnt}
                   </div>
                 </div>
@@ -411,11 +411,11 @@ export function MunicipalWorkPlanCard({
 
         {/* Work-Order Crew Dispatch Form & Status */}
         {(showAssignForm || detail.work_order) && (
-          <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-4 text-xs space-y-3">
+          <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4 text-xs space-y-3">
             {detail.work_order && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[#f8fafc]">
-                  <HardHat className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-[#f4f4f5]">
+                  <HardHat className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                   <span>
                     Assigned Crew: <strong>{detail.work_order.crew_name}</strong>
                     {detail.work_order.contractor_name ? ` (${detail.work_order.contractor_name})` : ""}
@@ -424,7 +424,7 @@ export function MunicipalWorkPlanCard({
                 </div>
                 <div className="flex items-center gap-2">
                   {detail.work_order.target_sla_date && (
-                    <span className="font-mono text-[11px] text-[#94a3b8]">
+                    <span className="font-mono text-[11px] text-[#a1a1aa]">
                       Target SLA: {detail.work_order.target_sla_date}
                     </span>
                   )}
@@ -434,10 +434,10 @@ export function MunicipalWorkPlanCard({
             )}
 
             {showAssignForm && (
-              <form onSubmit={handleAssignCrew} className="space-y-3 border-t border-[#1e2d44] pt-3">
+              <form onSubmit={handleAssignCrew} className="space-y-3 border-t border-[#282c34] pt-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <div>
-                    <label className="mb-1 block text-[#94a3b8]">Field Crew Account</label>
+                    <label className="mb-1 block text-[#a1a1aa]">Field Crew Account</label>
                     <select
                       value={crewUserId}
                       onChange={(e) => {
@@ -445,7 +445,7 @@ export function MunicipalWorkPlanCard({
                         const match = crewMembers.find((c) => String(c.id) === e.target.value);
                         if (match) setCrewName(match.full_name);
                       }}
-                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                      className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                     >
                       <option value="">Manual crew entry</option>
                       {crewMembers.map((c) => (
@@ -456,30 +456,30 @@ export function MunicipalWorkPlanCard({
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-[#94a3b8]">Crew / Gang Name *</label>
+                    <label className="mb-1 block text-[#a1a1aa]">Crew / Gang Name *</label>
                     <input
                       type="text"
                       required
                       value={crewName}
                       onChange={(e) => setCrewName(e.target.value)}
-                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                      className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[#94a3b8]">Contractor / Unit</label>
+                    <label className="mb-1 block text-[#a1a1aa]">Contractor / Unit</label>
                     <input
                       type="text"
                       value={contractorName}
                       onChange={(e) => setContractorName(e.target.value)}
-                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                      className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[#94a3b8]">Approx Depth Band</label>
+                    <label className="mb-1 block text-[#a1a1aa]">Approx Depth Band</label>
                     <select
                       value={depthBand}
                       onChange={(e) => setDepthBand(e.target.value as "shallow" | "medium" | "deep")}
-                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                      className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                     >
                       <option value="shallow">Shallow (&lt;25 mm)</option>
                       <option value="medium">Medium (25–50 mm)</option>
@@ -487,12 +487,12 @@ export function MunicipalWorkPlanCard({
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-[#94a3b8]">Target SLA Date</label>
+                    <label className="mb-1 block text-[#a1a1aa]">Target SLA Date</label>
                     <input
                       type="date"
                       value={targetSla}
                       onChange={(e) => setTargetSla(e.target.value)}
-                      className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                      className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                     />
                   </div>
                 </div>
@@ -502,7 +502,7 @@ export function MunicipalWorkPlanCard({
                     value={crewNote}
                     onChange={(e) => setCrewNote(e.target.value)}
                     placeholder="Dispatch instruction for gang (barricades, tack coat, compactor)..."
-                    className="min-w-[240px] flex-1 rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                    className="min-w-[240px] flex-1 rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                   />
                   <Button type="submit" size="sm" disabled={assigningCrew}>
                     {assigningCrew ? "Dispatching..." : "Dispatch Crew & Lock Brief"}
@@ -517,38 +517,38 @@ export function MunicipalWorkPlanCard({
         {showRates && (
           <form
             onSubmit={handleSaveRateCard}
-            className="space-y-4 rounded-lg border border-[#38bdf8]/40 bg-[#080d16] p-4 text-xs"
+            className="space-y-4 rounded-lg border border-[#fbbf24]/40 bg-[#0c0d0f] p-4 text-xs"
           >
             <div>
-              <h3 className="font-semibold text-[#f8fafc]">
+              <h3 className="font-semibold text-[#f4f4f5]">
                 Municipal Schedule of Rates (SoR) — Agency Inputs Only
               </h3>
-              <p className="mt-0.5 text-[11px] text-[#94a3b8]">
+              <p className="mt-0.5 text-[11px] text-[#a1a1aa]">
                 Enter your city or PWD&apos;s standard per-defect repair cost, crew size, and minutes per patch. SmartRoad AI multiplies confirmed counts by your entered rates — zero invented prices.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label className="mb-1 block text-[#94a3b8]">City / Ward Name</label>
+                <label className="mb-1 block text-[#a1a1aa]">City / Ward Name</label>
                 <input
                   type="text"
                   value={rateDraft.agency_name}
                   onChange={(e) => setRateDraft((p) => ({ ...p, agency_name: e.target.value }))}
                   placeholder="e.g., Pune Ward 4"
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Currency</label>
+                <label className="mb-1 block text-[#a1a1aa]">Currency</label>
                 <input
                   type="text"
                   value={rateDraft.currency}
                   onChange={(e) => setRateDraft((p) => ({ ...p, currency: e.target.value }))}
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Cost / Pothole (D40)</label>
+                <label className="mb-1 block text-[#a1a1aa]">Cost / Pothole (D40)</label>
                 <input
                   type="number"
                   min={0}
@@ -557,11 +557,11 @@ export function MunicipalWorkPlanCard({
                   onChange={(e) =>
                     setRateDraft((p) => ({ ...p, cost_per_pothole: Number(e.target.value) || 0 }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Cost / Alligator (D20)</label>
+                <label className="mb-1 block text-[#a1a1aa]">Cost / Alligator (D20)</label>
                 <input
                   type="number"
                   min={0}
@@ -573,11 +573,11 @@ export function MunicipalWorkPlanCard({
                       cost_per_alligator_patch: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Cost / Linear Crack</label>
+                <label className="mb-1 block text-[#a1a1aa]">Cost / Linear Crack</label>
                 <input
                   type="number"
                   min={0}
@@ -589,11 +589,11 @@ export function MunicipalWorkPlanCard({
                       cost_per_linear_crack: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Mins / Pothole</label>
+                <label className="mb-1 block text-[#a1a1aa]">Mins / Pothole</label>
                 <input
                   type="number"
                   min={0}
@@ -605,11 +605,11 @@ export function MunicipalWorkPlanCard({
                       minutes_per_pothole: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Mins / Alligator</label>
+                <label className="mb-1 block text-[#a1a1aa]">Mins / Alligator</label>
                 <input
                   type="number"
                   min={0}
@@ -621,11 +621,11 @@ export function MunicipalWorkPlanCard({
                       minutes_per_alligator_patch: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Mins / Linear Crack</label>
+                <label className="mb-1 block text-[#a1a1aa]">Mins / Linear Crack</label>
                 <input
                   type="number"
                   min={0}
@@ -637,11 +637,11 @@ export function MunicipalWorkPlanCard({
                       minutes_per_linear_crack: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Crew (Patching)</label>
+                <label className="mb-1 block text-[#a1a1aa]">Crew (Patching)</label>
                 <input
                   type="number"
                   min={0}
@@ -649,11 +649,11 @@ export function MunicipalWorkPlanCard({
                   onChange={(e) =>
                     setRateDraft((p) => ({ ...p, crew_size_pothole: Number(e.target.value) || 0 }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[#94a3b8]">Crew (Structural)</label>
+                <label className="mb-1 block text-[#a1a1aa]">Crew (Structural)</label>
                 <input
                   type="number"
                   min={0}
@@ -664,7 +664,7 @@ export function MunicipalWorkPlanCard({
                       crew_size_structural: Number(e.target.value) || 0,
                     }))
                   }
-                  className="w-full rounded border border-[#1e2d44] bg-[#0f1724] px-2.5 py-1.5 text-[#f1f5f9]"
+                  className="w-full rounded border border-[#282c34] bg-[#141619] px-2.5 py-1.5 text-[#f4f4f5]"
                 />
               </div>
             </div>
@@ -681,33 +681,33 @@ export function MunicipalWorkPlanCard({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
             {(plan?.repair_actions ?? []).length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#1e2d44] bg-[#080d16] p-4 text-xs text-[#94a3b8]">
+              <div className="rounded-lg border border-dashed border-[#282c34] bg-[#0c0d0f] p-4 text-xs text-[#a1a1aa]">
                 No repair actions needed right now.
               </div>
             ) : (
               plan!.repair_actions.map((act) => (
                 <div
                   key={act.class_code}
-                  className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-4 text-xs"
+                  className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#f8fafc]">
+                    <span className="font-semibold text-[#f4f4f5]">
                       {act.title} × {act.count}
                     </span>
                     <Badge variant={act.class_code === "D40" ? "danger" : "info"}>
                       {act.urgency}
                     </Badge>
                   </div>
-                  <p className="mt-1.5 leading-relaxed text-[#cbd5e1]">{act.method}</p>
-                  <ul className="mt-2 space-y-1 text-[11px] text-[#94a3b8]">
+                  <p className="mt-1.5 leading-relaxed text-[#d4d4d8]">{act.method}</p>
+                  <ul className="mt-2 space-y-1 text-[11px] text-[#a1a1aa]">
                     {act.equipment.map((eq, i) => (
                       <li key={i} className="flex items-start gap-1.5">
-                        <Hammer className="mt-0.5 h-3 w-3 shrink-0 text-[#38bdf8]" aria-hidden="true" />
+                        <Hammer className="mt-0.5 h-3 w-3 shrink-0 text-[#fbbf24]" aria-hidden="true" />
                         <span>{eq}</span>
                       </li>
                     ))}
                   </ul>
-                  <div className="mt-2 text-[10px] text-[#64748b]">
+                  <div className="mt-2 text-[10px] text-[#71717a]">
                     Manual source: {act.manual_ref}
                   </div>
                 </div>
@@ -716,56 +716,56 @@ export function MunicipalWorkPlanCard({
           </div>
 
           <div className="lg:col-span-5">
-            <div className="h-full rounded-lg border border-[#1e2d44] bg-[#080d16] p-4 text-xs">
+            <div className="h-full rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#f8fafc]">
+                <span className="font-semibold text-[#f4f4f5]">
                   Crew, Time &amp; Agency Budget
                 </span>
-                <Calculator className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+                <Calculator className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
               </div>
 
               {plan?.rates_configured ? (
                 <div className="mt-4 space-y-3">
-                  <div className="flex items-center justify-between border-b border-[#1e2d44] pb-2">
-                    <span className="flex items-center gap-1.5 text-[#94a3b8]">
-                      <Users className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                  <div className="flex items-center justify-between border-b border-[#282c34] pb-2">
+                    <span className="flex items-center gap-1.5 text-[#a1a1aa]">
+                      <Users className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                       Crew needed
                     </span>
-                    <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#f8fafc]">
+                    <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#f4f4f5]">
                       {plan.recommended_crew_size ?? "—"} workers
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-b border-[#1e2d44] pb-2">
-                    <span className="flex items-center gap-1.5 text-[#94a3b8]">
-                      <Clock className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                  <div className="flex items-center justify-between border-b border-[#282c34] pb-2">
+                    <span className="flex items-center gap-1.5 text-[#a1a1aa]">
+                      <Clock className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                       Est. field time
                     </span>
-                    <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#f8fafc]">
+                    <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#f4f4f5]">
                       {plan.estimated_hours !== null
                         ? `${plan.estimated_hours} hrs (${plan.estimated_minutes} min)`
                         : "—"}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#94a3b8]">Indicative agency budget</span>
+                    <span className="text-[#a1a1aa]">Indicative agency budget</span>
                     <span className="shrink-0 whitespace-nowrap font-mono text-base font-semibold text-[#34d399]">
                       {plan.currency} {plan.estimated_cost?.toLocaleString() ?? "0"}
                     </span>
                   </div>
-                  <p className="pt-1 text-[11px] leading-relaxed text-[#64748b]">
+                  <p className="pt-1 text-[11px] leading-relaxed text-[#71717a]">
                     Calculated strictly from {plan.agency_name || "saved municipal"} SoR rates ({plan.basis === "confirmed" ? "verified counts" : "pending AI preview"} · {plan.depth_label ?? "Medium band"}).
                   </p>
                   {plan.depth_materials_note && (
-                    <p className="rounded border border-[#1e2d44] bg-[#0f1724] p-2 text-[11px] leading-relaxed text-[#cbd5e1]">
+                    <p className="rounded border border-[#282c34] bg-[#141619] p-2 text-[11px] leading-relaxed text-[#d4d4d8]">
                       <strong>Materials ({plan.depth_band}):</strong> {plan.depth_materials_note}
                     </p>
                   )}
                 </div>
               ) : (
                 <div className="mt-4 space-y-3">
-                  <p className="leading-relaxed text-[#94a3b8]">
+                  <p className="leading-relaxed text-[#a1a1aa]">
                     Cost and crew duration are not auto-guessed. Click{" "}
-                    <strong className="text-[#f8fafc]">Set City Rate-Card (SoR)</strong>{" "}
+                    <strong className="text-[#f4f4f5]">Set City Rate-Card (SoR)</strong>{" "}
                     above to enter your municipal per-patch rates and crew size.
                   </p>
                   <Button
@@ -783,14 +783,14 @@ export function MunicipalWorkPlanCard({
         </div>
 
         {/* 4. Before vs After Repair Verification & Resolve Lifecycle */}
-        <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-4">
+        <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-2 text-xs font-semibold text-[#f8fafc]">
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-[#f4f4f5]">
                 <ShieldCheck className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
                 After-Repair Verification (Before vs After Road Check)
               </h3>
-              <p className="mt-0.5 text-[11px] text-[#94a3b8]">
+              <p className="mt-0.5 text-[11px] text-[#a1a1aa]">
                 Once the crew finishes repairing this road section, upload a fresh photo to check if potholes are cleared and archive this ticket as Resolved.
               </p>
             </div>
@@ -861,7 +861,7 @@ export function MunicipalWorkPlanCard({
                     <img
                       src={beforeImgUrl}
                       alt="Before road repair"
-                      className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
+                      className="max-h-56 w-full rounded-md border border-[#282c34] bg-[#141619] object-contain"
                     />
                   </div>
                   <div className="space-y-2">
@@ -883,11 +883,11 @@ export function MunicipalWorkPlanCard({
                     <img
                       src={getAfterEvidenceMediaUrl(detail.inspection.id)}
                       alt="After road repair verification"
-                      className="max-h-56 w-full rounded-md border border-[#1e2d44] bg-[#0f1724] object-contain"
+                      className="max-h-56 w-full rounded-md border border-[#282c34] bg-[#141619] object-contain"
                     />
                     {afterDets.length > 0 && (
-                      <div className="space-y-1.5 rounded-md border border-[#1e2d44] bg-[#0f1724] p-2.5 text-[11px]">
-                        <div className="font-medium text-[#cbd5e1]">
+                      <div className="space-y-1.5 rounded-md border border-[#282c34] bg-[#141619] p-2.5 text-[11px]">
+                        <div className="font-medium text-[#d4d4d8]">
                           Verify After-Repair AI Flags ({afterDets.length}):
                         </div>
                         {afterDets.map((det, idx) => {
@@ -896,9 +896,9 @@ export function MunicipalWorkPlanCard({
                           return (
                             <div
                               key={idx}
-                              className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2d44]/60 pt-1.5"
+                              className="flex flex-wrap items-center justify-between gap-2 border-t border-[#282c34]/60 pt-1.5"
                             >
-                              <span className={isFp ? "line-through text-[#64748b]" : "text-[#e2e8f0]"}>
+                              <span className={isFp ? "line-through text-[#71717a]" : "text-[#e4e4e7]"}>
                                 #{idx + 1} {det.class_name} · {(det.confidence * 100).toFixed(0)}%
                                 {isFp ? " (Dismissed FP)" : isConf ? " (Remaining defect)" : ""}
                               </span>
@@ -910,8 +910,8 @@ export function MunicipalWorkPlanCard({
                                     onClick={() => void handleAfterDetectionStatus(idx, "false_positive")}
                                     className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
                                       isFp
-                                        ? "bg-[#64748b]/30 text-[#f8fafc]"
-                                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#f8fafc]"
+                                        ? "bg-[#71717a]/30 text-[#f4f4f5]"
+                                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#f4f4f5]"
                                     }`}
                                   >
                                     False Alarm
@@ -923,7 +923,7 @@ export function MunicipalWorkPlanCard({
                                     className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
                                       isConf
                                         ? "bg-[#f59e0b]/25 text-[#fbbf24]"
-                                        : "border border-[#1e2d44] text-[#94a3b8] hover:text-[#fbbf24]"
+                                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#fbbf24]"
                                     }`}
                                   >
                                     Still Damaged
@@ -936,7 +936,7 @@ export function MunicipalWorkPlanCard({
                       </div>
                     )}
                     {detail.inspection.resolution_note && (
-                      <p className="text-[11px] text-[#94a3b8]">
+                      <p className="text-[11px] text-[#a1a1aa]">
                         Crew note: {detail.inspection.resolution_note}
                       </p>
                     )}
@@ -945,12 +945,12 @@ export function MunicipalWorkPlanCard({
               )}
 
               {!isResolved && !readOnlyCrew && (
-                <div className="rounded-lg border border-[#38bdf8]/40 bg-[#0f1724] p-3.5 text-xs space-y-2.5">
+                <div className="rounded-lg border border-[#fbbf24]/40 bg-[#141619] p-3.5 text-xs space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#f8fafc]">
+                    <span className="font-semibold text-[#f4f4f5]">
                       Officer Audit Decision (Existing Crew Photo)
                     </span>
-                    <span className="text-[11px] text-[#94a3b8]">
+                    <span className="text-[11px] text-[#a1a1aa]">
                       Approve &amp; close ticket without re-uploading, or reject back to crew.
                     </span>
                   </div>
@@ -960,7 +960,7 @@ export function MunicipalWorkPlanCard({
                       value={auditNote}
                       onChange={(e) => setAuditNote(e.target.value)}
                       placeholder="Optional officer audit remarks..."
-                      className="min-w-[200px] flex-1 rounded border border-[#1e2d44] bg-[#080d16] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                      className="min-w-[200px] flex-1 rounded border border-[#282c34] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
                     />
                     <Button
                       type="button"
@@ -988,20 +988,20 @@ export function MunicipalWorkPlanCard({
           )}
 
           {(detail.audit_timeline ?? []).length > 0 && (
-            <div className="mt-4 space-y-1.5 rounded-lg border border-[#1e2d44] bg-[#0f1724] p-3 text-xs">
-              <div className="font-semibold text-[#cbd5e1]">
+            <div className="mt-4 space-y-1.5 rounded-lg border border-[#282c34] bg-[#141619] p-3 text-xs">
+              <div className="font-semibold text-[#d4d4d8]">
                 Ticket Lifecycle Audit Trail ({detail.audit_timeline!.length})
               </div>
               <div className="space-y-1">
                 {detail.audit_timeline!.map((ev) => (
                   <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span>
-                      <span className="font-medium text-[#38bdf8]">
+                      <span className="font-medium text-[#fbbf24]">
                         {formatAuditAction(ev.action)}
                       </span>
-                      <span className="ml-1.5 text-[#cbd5e1]">by {ev.actor_name}</span>
+                      <span className="ml-1.5 text-[#d4d4d8]">by {ev.actor_name}</span>
                     </span>
-                    <span className="font-mono text-[#64748b]">
+                    <span className="font-mono text-[#71717a]">
                       {formatLocalTimestamp(ev.created_at)}
                     </span>
                   </div>
@@ -1013,8 +1013,8 @@ export function MunicipalWorkPlanCard({
           {!readOnlyCrew && (
             <>
               {(detail.inspection.has_after_image || isResolved) && (
-                <div className="mt-4 flex items-center justify-between border-t border-[#1e2d44] pt-3 text-xs">
-                  <span className="text-[#94a3b8]">
+                <div className="mt-4 flex items-center justify-between border-t border-[#282c34] pt-3 text-xs">
+                  <span className="text-[#a1a1aa]">
                     Need to replace the current After-Repair verification photo?
                   </span>
                   <Button
@@ -1029,21 +1029,21 @@ export function MunicipalWorkPlanCard({
               )}
 
               {(!detail.inspection.has_after_image || showUploadOverride) && !isResolved && (
-                <form onSubmit={handleVerifyAfter} className="mt-4 space-y-3 border-t border-[#1e2d44] pt-4">
+                <form onSubmit={handleVerifyAfter} className="mt-4 space-y-3 border-t border-[#282c34] pt-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs text-[#94a3b8]">
+                      <label className="mb-1 block text-xs text-[#a1a1aa]">
                         Upload After-Repair road photo
                       </label>
                       <input
                         type="file"
                         accept=".jpg,.jpeg,.png,.webp"
                         onChange={(e) => setAfterFile(e.target.files?.[0] ?? null)}
-                        className="block w-full text-xs text-[#94a3b8] file:mr-3 file:rounded-md file:border file:border-[#1e2d44] file:bg-[#0f1724] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#f1f5f9]"
+                        className="block w-full text-xs text-[#a1a1aa] file:mr-3 file:rounded-md file:border file:border-[#282c34] file:bg-[#141619] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#f4f4f5]"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-[#94a3b8]">
+                      <label className="mb-1 block text-xs text-[#a1a1aa]">
                         Completion / contractor note
                       </label>
                       <input
@@ -1051,13 +1051,13 @@ export function MunicipalWorkPlanCard({
                         value={resolutionNote}
                         onChange={(e) => setResolutionNote(e.target.value)}
                         placeholder="e.g., Cold-mix compacted, road opened cleanly"
-                        className="w-full rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-1.5 text-xs text-[#f1f5f9]"
+                        className="w-full rounded-md border border-[#282c34] bg-[#141619] px-3 py-1.5 text-xs text-[#f4f4f5]"
                       />
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#cbd5e1]">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#d4d4d8]">
                       <input
                         type="checkbox"
                         checked={markResolvedOnCheck}

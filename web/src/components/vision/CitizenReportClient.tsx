@@ -22,6 +22,7 @@ import type { InspectionDetail } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { RoadCorridorHero } from "@/components/ui/RoadCorridorHero";
 
 export function CitizenReportClient() {
   const [file, setFile] = useState<File | null>(null);
@@ -95,15 +96,13 @@ export function CitizenReportClient() {
     : null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
-          Report a Road Hazard
-        </h1>
-        <p className="mt-1 text-sm leading-relaxed text-[#94a3b8]">
-          Upload a clear photo of a pothole or damaged road. SmartRoad AI scans the surface, blurs people and traffic above the road for privacy, and creates a trackable repair ticket for the municipal team.
-        </p>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <RoadCorridorHero
+        variant="compact"
+        badgeText="Citizen Road Safety Intake"
+        headline="Report a Road Hazard"
+        subline="Snap a pothole photo. SmartRoad AI scans the asphalt, blurs pedestrians above the horizon, and clusters duplicate ward reports automatically."
+      />
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
@@ -117,7 +116,7 @@ export function CitizenReportClient() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Megaphone className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+            <Megaphone className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
             Submit Road Photo &amp; Location Details
           </CardTitle>
           <CardDescription>
@@ -130,7 +129,7 @@ export function CitizenReportClient() {
               <div>
                 <label
                   htmlFor="citizen-road-name"
-                  className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                  className="mb-1.5 block text-xs font-medium text-[#d4d4d8]"
                 >
                   Road / Area Name *
                 </label>
@@ -144,14 +143,14 @@ export function CitizenReportClient() {
                   value={roadName}
                   onChange={(e) => setRoadName(e.target.value)}
                   placeholder="e.g., MG Road, Ward 7"
-                  className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="citizen-landmark"
-                  className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                  className="mb-1.5 block text-xs font-medium text-[#d4d4d8]"
                 >
                   Nearby Landmark / Section (optional)
                 </label>
@@ -163,7 +162,7 @@ export function CitizenReportClient() {
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
                   placeholder="e.g., Near Main Bus Stop"
-                  className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
                 />
               </div>
             </div>
@@ -172,7 +171,7 @@ export function CitizenReportClient() {
               <div>
                 <label
                   htmlFor="citizen-photo-input"
-                  className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                  className="mb-1.5 block text-xs font-medium text-[#d4d4d8]"
                 >
                   Road Damage Photo * (.jpg, .png, .webp)
                 </label>
@@ -183,20 +182,20 @@ export function CitizenReportClient() {
                   required
                   accept=".jpg,.jpeg,.png,.webp"
                   onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
-                  className="block w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-xs text-[#f1f5f9] file:mr-3 file:rounded-md file:border-0 file:bg-[#162234] file:px-3 file:py-1 file:text-xs file:font-medium file:text-[#f8fafc]"
+                  className="block w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] file:mr-3 file:rounded-md file:border-0 file:bg-[#1c1f24] file:px-3 file:py-1 file:text-xs file:font-medium file:text-[#f4f4f5]"
                 />
               </div>
 
               {signedInName ? (
-                <div className="flex flex-col justify-center rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-xs">
-                  <span className="text-[11px] text-[#94a3b8]">Filing as Verified Citizen</span>
-                  <span className="mt-0.5 font-medium text-[#f8fafc]">{signedInName}</span>
+                <div className="flex flex-col justify-center rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-xs">
+                  <span className="text-[11px] text-[#a1a1aa]">Filing as Verified Citizen</span>
+                  <span className="mt-0.5 font-medium text-[#f4f4f5]">{signedInName}</span>
                 </div>
               ) : (
                 <div>
                   <label
                     htmlFor="citizen-reporter-name"
-                    className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                    className="mb-1.5 block text-xs font-medium text-[#d4d4d8]"
                   >
                     Your Name (optional)
                   </label>
@@ -208,7 +207,7 @@ export function CitizenReportClient() {
                     value={reporterName}
                     onChange={(e) => setReporterName(e.target.value)}
                     placeholder="e.g., Ward Resident"
-                    className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+                    className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
                   />
                 </div>
               )}
@@ -217,7 +216,7 @@ export function CitizenReportClient() {
             <div>
               <label
                 htmlFor="citizen-note"
-                className="mb-1.5 block text-xs font-medium text-[#cbd5e1]"
+                className="mb-1.5 block text-xs font-medium text-[#d4d4d8]"
               >
                 Short Description (optional)
               </label>
@@ -229,11 +228,11 @@ export function CitizenReportClient() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g., Deep water-filled potholes near left curb causing two-wheeler skids"
-                className="w-full rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-sm text-[#f8fafc] placeholder:text-[#64748b] focus:border-[#38bdf8] focus:outline-none"
+                className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
               />
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1e2d44] bg-[#080d16] px-3.5 py-2.5 text-xs text-[#cbd5e1]">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3.5 py-2.5 text-xs text-[#d4d4d8]">
               <input
                 type="checkbox"
                 checked={privacyBlur}
@@ -257,6 +256,18 @@ export function CitizenReportClient() {
               )}
               {submitting ? "Scanning Photo & Creating Ticket..." : "Submit Road Report"}
             </Button>
+
+            {submitting && (
+              <div className="relative overflow-hidden rounded-lg border border-[#f59e0b]/40 bg-[#0c0d0f] px-4 py-3 text-xs text-[#fbbf24]">
+                <div
+                  aria-hidden="true"
+                  className="road-scanner-sweep pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-[#f59e0b]/25 to-[#f59e0b]/60"
+                />
+                <span className="relative font-medium">
+                  Scanning road tarmac, applying horizon privacy blur, and checking open spot tickets...
+                </span>
+              </div>
+            )}
           </form>
         </CardContent>
       </Card>
@@ -290,21 +301,21 @@ export function CitizenReportClient() {
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-3">
-                <div className="text-[#94a3b8]">AI Flagged Boxes</div>
-                <div className="mt-1 font-mono text-lg font-semibold text-[#f8fafc]">
+              <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3">
+                <div className="text-[#a1a1aa]">AI Flagged Boxes</div>
+                <div className="mt-1 font-mono text-lg font-semibold text-[#f4f4f5]">
                   {ticket.predictions.length}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#1e2d44] bg-[#080d16] p-3">
-                <div className="text-[#94a3b8]">Potholes Flagged</div>
+              <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3">
+                <div className="text-[#a1a1aa]">Potholes Flagged</div>
                 <div className="mt-1 font-mono text-lg font-semibold text-[#fb923c]">
                   {ticket.predictions.filter((p) => p.class_name === "D40").length}
                 </div>
               </div>
-              <div className="col-span-2 rounded-lg border border-[#1e2d44] bg-[#080d16] p-3 sm:col-span-1">
-                <div className="text-[#94a3b8]">Advisory Priority</div>
-                <div className="mt-1 font-semibold text-[#f8fafc]">
+              <div className="col-span-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3 sm:col-span-1">
+                <div className="text-[#a1a1aa]">Advisory Priority</div>
+                <div className="mt-1 font-semibold text-[#f4f4f5]">
                   {ticket.work_plan?.triage_label ?? "Queued for Review"}
                 </div>
               </div>
@@ -312,32 +323,32 @@ export function CitizenReportClient() {
 
             {previewSrc && (
               <div>
-                <div className="mb-1.5 text-[11px] text-[#94a3b8]">
+                <div className="mb-1.5 text-[11px] text-[#a1a1aa]">
                   Saved Ticket Preview {privacyBlur ? "(Upper background privacy-blurred)" : ""}
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={previewSrc}
                   alt={`Ticket #${ticket.inspection.id} road scan`}
-                  className="max-h-72 w-full rounded-lg border border-[#1e2d44] bg-[#080d16] object-contain"
+                  className="max-h-72 w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] object-contain"
                 />
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-[11px] text-[#64748b]">
+              <span className="text-[11px] text-[#71717a]">
                 Engineers verify AI flags before dispatching repair crews.
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/track?id=${ticket.inspection.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#080d16] px-3.5 py-2 text-xs font-medium text-[#f8fafc] hover:border-[#38bdf8]"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#282c34] bg-[#0c0d0f] px-3.5 py-2 text-xs font-medium text-[#f4f4f5] hover:border-[#fbbf24]"
                 >
                   Public Tracker
                 </Link>
                 <Link
                   href={`/inspections/${ticket.inspection.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#38bdf8] px-3.5 py-2 text-xs font-medium text-[#080d16] hover:bg-[#7dd3fc]"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#f59e0b] px-3.5 py-2 text-xs font-medium text-[#0c0d0f] hover:bg-[#fbbf24]"
                 >
                   Open Ticket #{ticket.inspection.id}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

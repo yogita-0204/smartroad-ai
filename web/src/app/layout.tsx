@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+});
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -11,15 +18,15 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "600"],
   variable: "--font-ibm-plex-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "SmartRoad AI — Road Inspection & Maintenance Intelligence",
+  title: "SmartRoad AI — Road Damage Inspection & Municipal Repair Platform",
   description:
-    "Human-verifiable road-damage inspection, incremental video analysis, and document-grounded maintenance intelligence.",
+    "Highway & municipal road-damage inspection, automated pothole scanning, crew dispatch, and manual-grounded repair intelligence.",
 };
 
 export default function RootLayout({
@@ -30,7 +37,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${ibmPlexMono.variable} dark`}
+      className={`${spaceGrotesk.variable} ${plusJakarta.variable} ${ibmPlexMono.variable} dark`}
     >
       <body>
         <AppShell>{children}</AppShell>

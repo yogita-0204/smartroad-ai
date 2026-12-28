@@ -50,7 +50,7 @@ export function VideoTimeline({
         </CardHeader>
         <CardContent>
           {chartData.length === 0 ? (
-            <p className="text-xs text-[#94a3b8]">
+            <p className="text-xs text-[#a1a1aa]">
               No timestamped detections recorded in sampled frames.
             </p>
           ) : (
@@ -66,25 +66,25 @@ export function VideoTimeline({
                     }
                   }}
                 >
-                  <CartesianGrid stroke="#22324a" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="timeLabel" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                  <CartesianGrid stroke="#343944" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="timeLabel" stroke="#a1a1aa" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#a1a1aa" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
                   <Tooltip
-                    cursor={{ fill: "rgba(56, 189, 248, 0.08)" }}
+                    cursor={{ fill: "rgba(245, 158, 11, 0.08)" }}
                     contentStyle={{
-                      backgroundColor: "#0b121e",
-                      borderColor: "#2a3f5f",
+                      backgroundColor: "#101215",
+                      borderColor: "#3f4552",
                       borderRadius: "8px",
-                      color: "#f8fafc",
+                      color: "#f4f4f5",
                       fontSize: "12px",
                     }}
-                    labelStyle={{ color: "#f8fafc", fontWeight: 600 }}
-                    itemStyle={{ color: "#cbd5e1" }}
+                    labelStyle={{ color: "#f4f4f5", fontWeight: 600 }}
+                    itemStyle={{ color: "#d4d4d8" }}
                   />
                   <Bar
                     dataKey="count"
                     name="Frame detections"
-                    fill="#38bdf8"
+                    fill="#fbbf24"
                     radius={[3, 3, 0, 0]}
                     isAnimationActive={false}
                     className="cursor-pointer"
@@ -105,7 +105,7 @@ export function VideoTimeline({
         </CardHeader>
         <CardContent>
           {events.length === 0 ? (
-            <p className="text-xs text-[#94a3b8]">No grouped events available.</p>
+            <p className="text-xs text-[#a1a1aa]">No grouped events available.</p>
           ) : (
             <div className="space-y-2">
               {events.map((ev) => (
@@ -113,15 +113,15 @@ export function VideoTimeline({
                   key={ev.group_id}
                   type="button"
                   onClick={() => onSeekTimestamp(ev.start_sec)}
-                  className="flex w-full items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] px-3 py-2 text-left transition-colors hover:bg-[#172334]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
+                  className="flex w-full items-center justify-between rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-left transition-colors hover:bg-[#1c1f24]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Clock className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+                    <Clock className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
                     <div>
-                      <div className="text-xs font-medium text-[#f1f5f9]">
+                      <div className="text-xs font-medium text-[#f4f4f5]">
                         Group #{ev.group_id} · <span className="font-mono">{ev.class_name}</span>
                       </div>
-                      <div className="font-mono text-[11px] text-[#94a3b8] tabular-nums">
+                      <div className="font-mono text-[11px] text-[#a1a1aa] tabular-nums">
                         {formatTimestampSec(ev.start_sec)} → {formatTimestampSec(ev.end_sec)} · {ev.observation_count} frame obs.
                       </div>
                     </div>

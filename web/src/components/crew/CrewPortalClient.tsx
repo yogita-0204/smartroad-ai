@@ -93,10 +93,10 @@ export function CrewPortalClient() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f5]">
             Field Crew Work-Order Portal
           </h1>
-          <p className="mt-1 text-sm text-[#94a3b8]">
+          <p className="mt-1 text-sm text-[#a1a1aa]">
             Assigned municipal repair jobs. Upload completed road photos for automatic background location-match &amp; pothole clearance audit.
           </p>
         </div>
@@ -108,7 +108,7 @@ export function CrewPortalClient() {
           ) : (
             <Link
               href="/login"
-              className="rounded-md border border-[#1e2d44] bg-[#0f1724] px-3 py-1.5 text-[#cbd5e1] hover:border-[#38bdf8]"
+              className="rounded-md border border-[#282c34] bg-[#141619] px-3 py-1.5 text-[#d4d4d8] hover:border-[#fbbf24]"
             >
               Sign in as Field Crew
             </Link>
@@ -157,13 +157,13 @@ export function CrewPortalClient() {
             <img
               src={getSourceMediaUrl(lastResult.inspection.id)}
               alt="Original road damage"
-              className="max-h-52 w-full rounded border border-[#1e2d44] bg-[#080d16] object-contain"
+              className="max-h-52 w-full rounded border border-[#282c34] bg-[#0c0d0f] object-contain"
             />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={getAfterEvidenceMediaUrl(lastResult.inspection.id)}
               alt="After repair proof scan"
-              className="max-h-52 w-full rounded border border-[#1e2d44] bg-[#080d16] object-contain"
+              className="max-h-52 w-full rounded border border-[#282c34] bg-[#0c0d0f] object-contain"
             />
           </CardContent>
         </Card>
@@ -171,20 +171,20 @@ export function CrewPortalClient() {
 
       {loading ? (
         <Card>
-          <CardContent className="p-8 text-center text-xs text-[#94a3b8]">
+          <CardContent className="p-8 text-center text-xs text-[#a1a1aa]">
             Loading work orders...
           </CardContent>
         </Card>
       ) : orders.length === 0 ? (
         <Card>
-          <CardContent className="space-y-3 p-8 text-center text-xs text-[#94a3b8]">
-            <p className="text-sm font-medium text-[#f8fafc]">No field work orders assigned yet</p>
+          <CardContent className="space-y-3 p-8 text-center text-xs text-[#a1a1aa]">
+            <p className="text-sm font-medium text-[#f4f4f5]">No field work orders assigned yet</p>
             <p>
               Open any ticket as Municipal Officer and use <strong>Assign Repair Crew</strong> inside the work-order panel to dispatch a job here.
             </p>
             <Link
               href="/inspections"
-              className="inline-flex items-center rounded-md bg-[#38bdf8] px-3.5 py-2 font-medium text-[#080d16]"
+              className="inline-flex items-center rounded-md bg-[#f59e0b] px-3.5 py-2 font-medium text-[#0c0d0f]"
             >
               Browse Municipal Queue
             </Link>
@@ -195,11 +195,11 @@ export function CrewPortalClient() {
           {orders.map((wo) => {
             const isSelected = activeTicketId === wo.inspection_id;
             return (
-              <Card key={wo.id} className={isSelected ? "border-[#38bdf8]/50" : undefined}>
+              <Card key={wo.id} className={isSelected ? "border-[#fbbf24]/50" : undefined}>
                 <CardHeader>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="flex items-center gap-2 text-sm">
-                      <HardHat className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+                      <HardHat className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                       Ticket #{wo.inspection_id} · {wo.corridor_id || wo.media_ref}
                     </CardTitle>
                     <Badge
@@ -220,7 +220,7 @@ export function CrewPortalClient() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#94a3b8]">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#a1a1aa]">
                     <span>{wo.chainage || "Road surface location"}</span>
                     <span>&bull;</span>
                     <span>{wo.citizen_report_count ?? 1} citizen report(s)</span>
@@ -235,7 +235,7 @@ export function CrewPortalClient() {
                   </div>
 
                   {wo.priority_note && (
-                    <p className="rounded border border-[#1e2d44] bg-[#080d16] p-2.5 text-[#cbd5e1]">
+                    <p className="rounded border border-[#282c34] bg-[#0c0d0f] p-2.5 text-[#d4d4d8]">
                       Note: {wo.priority_note}
                     </p>
                   )}
@@ -248,9 +248,9 @@ export function CrewPortalClient() {
 
                   <form
                     onSubmit={(e) => void handleUploadProof(e, wo.inspection_id)}
-                    className="space-y-2.5 border-t border-[#1e2d44] pt-3"
+                    className="space-y-2.5 border-t border-[#282c34] pt-3"
                   >
-                    <label className="block text-[11px] font-medium text-[#cbd5e1]">
+                    <label className="block text-[11px] font-medium text-[#d4d4d8]">
                       Upload Completed Repair Photo (same road angle)
                     </label>
                     <input
@@ -260,7 +260,7 @@ export function CrewPortalClient() {
                         setActiveTicketId(wo.inspection_id);
                         setFile(e.target.files?.[0] ?? null);
                       }}
-                      className="block w-full text-xs text-[#94a3b8] file:mr-2 file:rounded file:border file:border-[#1e2d44] file:bg-[#080d16] file:px-2.5 file:py-1 file:text-[#f8fafc]"
+                      className="block w-full text-xs text-[#a1a1aa] file:mr-2 file:rounded file:border file:border-[#282c34] file:bg-[#0c0d0f] file:px-2.5 file:py-1 file:text-[#f4f4f5]"
                     />
                     <input
                       type="text"
@@ -271,12 +271,12 @@ export function CrewPortalClient() {
                         setNote(e.target.value);
                       }}
                       placeholder="Patch materials used / field remarks..."
-                      className="w-full rounded border border-[#1e2d44] bg-[#080d16] px-2.5 py-1.5 text-xs text-[#f8fafc]"
+                      className="w-full rounded border border-[#282c34] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Link
                         href={`/inspections/${wo.inspection_id}`}
-                        className="text-[11px] text-[#38bdf8] hover:underline"
+                        className="text-[11px] text-[#fbbf24] hover:underline"
                       >
                         View Reference Ticket
                       </Link>

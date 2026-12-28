@@ -19,7 +19,7 @@ export function BeforeAfterSlider({
 
   return (
     <div className="space-y-2.5">
-      <div className="relative overflow-hidden rounded-lg border border-[#1e2d44] bg-[#080d16]">
+      <div className="relative overflow-hidden rounded-lg border border-[#282c34] bg-[#0c0d0f]">
         {/* Base layer: After image */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -44,20 +44,20 @@ export function BeforeAfterSlider({
         {/* Vertical divider line */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#38bdf8]"
+          className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#f59e0b]"
           style={{ left: `${splitPct}%` }}
         />
 
-        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[#1e2d44] bg-[#080d16]/85 px-2 py-0.5 text-[11px] font-medium text-[#fbbf24]">
+        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[#282c34] bg-[#0c0d0f]/85 px-2 py-0.5 text-[11px] font-medium text-[#fbbf24]">
           {beforeLabel}
         </span>
-        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[#1e2d44] bg-[#080d16]/85 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
+        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[#282c34] bg-[#0c0d0f]/85 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
           {afterLabel}
         </span>
       </div>
 
-      <div className="flex items-center gap-3 text-xs text-[#94a3b8]">
-        <label htmlFor="before-after-split" className="shrink-0 font-medium text-[#cbd5e1]">
+      <div className="flex items-center gap-3 text-xs text-[#a1a1aa]">
+        <label htmlFor="before-after-split" className="shrink-0 font-medium text-[#d4d4d8]">
           Compare Before / After
         </label>
         <input
@@ -67,9 +67,9 @@ export function BeforeAfterSlider({
           max={95}
           value={splitPct}
           onChange={(e) => setSplitPct(Number(e.target.value))}
-          className="w-full accent-[#38bdf8]"
+          className="w-full accent-[#fbbf24]"
         />
-        <span className="w-10 shrink-0 text-right font-mono tabular-nums text-[#f1f5f9]">
+        <span className="w-10 shrink-0 text-right font-mono tabular-nums text-[#f4f4f5]">
           {splitPct}%
         </span>
       </div>

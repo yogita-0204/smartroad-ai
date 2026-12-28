@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Activity,
   BookOpenCheck,
   Compass,
   Cpu,
@@ -26,6 +25,30 @@ import { formatRoleLabel } from "@/lib/vision-helpers";
 import type { UserAccount } from "@/types/api";
 import { LoginClient } from "@/components/auth/LoginClient";
 import { Button } from "@/components/ui/button";
+
+function RoadBrandMark() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="h-4 w-4 text-[#f59e0b]"
+    >
+      <path
+        d="M5 20L9 4M19 20L15 4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M12 6V9M12 12V15M12 18V20"
+        stroke="#fbbf24"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 interface NavItem {
   href: string;
@@ -202,24 +225,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           key={item.href}
           href={item.href}
           className={cn(
-            "group flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]",
+            "group flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]",
             active
-              ? "bg-[#162234] text-[#f8fafc] border border-[#2a3f5f]"
-              : "text-[#94a3b8] hover:bg-[#162234]/55 hover:text-[#f1f5f9] border border-transparent"
+              ? "bg-[#1c1f24] text-[#f4f4f5] border border-[#3f4552]"
+              : "text-[#a1a1aa] hover:bg-[#1c1f24]/55 hover:text-[#f4f4f5] border border-transparent"
           )}
         >
           <Icon
             className={cn(
               "mt-0.5 h-4 w-4 shrink-0 transition-colors",
               active
-                ? "text-[#38bdf8]"
-                : "text-[#64748b] group-hover:text-[#94a3b8]"
+                ? "text-[#fbbf24]"
+                : "text-[#71717a] group-hover:text-[#a1a1aa]"
             )}
             aria-hidden="true"
           />
           <div className="min-w-0">
             <div className="leading-snug font-medium">{item.label}</div>
-            <div className="truncate text-[11px] text-[#64748b]">{item.hint}</div>
+            <div className="truncate text-[11px] text-[#71717a]">{item.hint}</div>
           </div>
         </Link>
       );
@@ -228,7 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Unauthenticated state or /login route: show clean Role Gateway without leaking internal sidebar or municipal tables
   if (!authLoaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#080d16] text-xs text-[#94a3b8]">
+      <div className="flex min-h-screen items-center justify-center bg-[#0c0d0f] text-xs text-[#a1a1aa]">
         Loading SmartRoad AI workspace...
       </div>
     );
@@ -236,17 +259,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!activeUser || pathname.startsWith("/login")) {
     return (
-      <div className="min-h-screen bg-[#080d16] text-[#f1f5f9]">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#1e2d44] bg-[#080d16]/90 px-4 backdrop-blur sm:px-8">
-          <Link href="/login" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#38bdf8]/30 bg-[#38bdf8]/10 text-[#38bdf8]">
-              <Activity className="h-4 w-4" aria-hidden="true" />
+      <div className="min-h-screen bg-[#0c0d0f] text-[#f4f4f5]">
+        <header className="sticky top-0 z-20 border-b border-[#282c34] bg-[#0c0d0f]/92 backdrop-blur">
+          <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
+          <div className="flex h-14 items-center justify-between px-4 sm:px-8">
+            <Link href="/login" className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/12">
+                <RoadBrandMark />
+              </span>
+              <span className="font-display text-sm font-semibold text-[#f4f4f5]">
+                SmartRoad AI
+              </span>
+            </Link>
+            <span className="text-xs text-[#a1a1aa]">
+              Road Inspection &amp; Repair Command
             </span>
-            <span className="text-sm font-semibold text-[#f8fafc]">SmartRoad AI</span>
-          </Link>
-          <span className="text-xs text-[#94a3b8]">Role-Based Road Operations Portal</span>
+          </div>
         </header>
-        <main className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-8">
+        <main className="mx-auto w-full max-w-[1200px] px-4 py-7 sm:px-8">
           <LoginClient />
         </main>
       </div>
@@ -263,14 +293,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           href={role === "citizen" ? "/report" : role === "field_crew" ? "/crew" : "/"}
           className="flex items-center gap-3 px-2"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#38bdf8]/30 bg-[#38bdf8]/10 text-[#38bdf8]">
-            <Activity className="h-4 w-4" aria-hidden="true" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/12">
+            <RoadBrandMark />
           </div>
           <div>
-            <div className="text-sm font-semibold tracking-tight text-[#f8fafc]">
+            <div className="font-display text-sm font-semibold tracking-tight text-[#f4f4f5]">
               SmartRoad AI
             </div>
-            <div className="text-[11px] text-[#94a3b8]">
+            <div className="text-[11px] text-[#a1a1aa]">
               {role === "citizen"
                 ? "Citizen Portal"
                 : role === "field_crew"
@@ -283,7 +313,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="Primary navigation" className="space-y-6">
           {role === "citizen" && (
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
                 Citizen Services
               </div>
               {renderNavGroup(CITIZEN_NAV)}
@@ -292,7 +322,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {role === "field_crew" && (
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
                 Field Operations
               </div>
               {renderNavGroup(CREW_NAV)}
@@ -302,13 +332,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {role === "municipal_officer" && (
             <>
               <div className="space-y-1">
-                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
                   Municipal Workflows
                 </div>
                 {renderNavGroup(OFFICER_WORKSPACE_NAV)}
               </div>
               <div className="space-y-1">
-                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
                   Records &amp; Dispatch
                 </div>
                 {renderNavGroup(OFFICER_ARCHIVE_NAV)}
@@ -318,8 +348,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="space-y-3 border-t border-[#1e2d44] px-2 pt-4">
-        <div className="text-[11px] leading-relaxed text-[#64748b]">
+      <div className="space-y-3 border-t border-[#282c34] px-2 pt-4">
+        <div className="text-[11px] leading-relaxed text-[#71717a]">
           {role === "citizen"
             ? "Privacy-protected hazard reporting & repair tracking."
             : role === "field_crew"
@@ -329,7 +359,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={() => void handleSignOut()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-xs font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-xs font-medium text-[#d4d4d8] transition-colors hover:border-[#fbbf24] hover:text-[#f4f4f5]"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Sign Out / Switch Role
@@ -347,9 +377,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : "Go to Municipal Dashboard";
 
   return (
-    <div className="min-h-screen bg-[#080d16] text-[#f1f5f9]">
+    <div className="min-h-screen bg-[#0c0d0f] text-[#f4f4f5]">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#1e2d44] bg-[#0b121e] lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#282c34] bg-[#101215] lg:block">
         {navContent}
       </aside>
 
@@ -365,7 +395,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/65"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 border-r border-[#1e2d44] bg-[#0b121e]">
+          <aside className="relative z-10 w-64 border-r border-[#282c34] bg-[#101215]">
             <div className="flex justify-end p-2">
               <Button
                 variant="ghost"
@@ -383,42 +413,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main workspace */}
       <div className="flex min-h-screen flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#1e2d44] bg-[#080d16]/90 px-4 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              aria-label="Open navigation menu"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <span className="text-sm font-medium text-[#cbd5e1]">
-              {currentPageTitle}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#0b121e] px-2.5 py-1 text-xs text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
-            >
-              <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" aria-hidden="true" />
-              <span className="max-w-[180px] truncate">{activeUser.full_name}</span>
-              <span className="rounded bg-[#162234] px-1.5 py-0.5 text-[10px] font-medium text-[#38bdf8]">
-                {formatRoleLabel(activeUser.role)}
-              </span>
-            </Link>
-            {role === "municipal_officer" && (
-              <Link
-                href="/system"
-                className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:bg-[#162234] hover:text-[#f1f5f9] sm:inline-flex"
+        <header className="sticky top-0 z-20 border-b border-[#282c34] bg-[#0c0d0f]/92 backdrop-blur">
+          <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
+          <div className="flex h-14 items-center justify-between px-4 sm:px-8">
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                aria-label="Open navigation menu"
+                onClick={() => setMobileOpen(true)}
               >
-                <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden="true" />
-                Model &amp; Manuals Ready
+                <Menu className="h-5 w-5" />
+              </Button>
+              <span className="font-display text-sm font-medium text-[#d4d4d8]">
+                {currentPageTitle}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#282c34] bg-[#141619] px-2.5 py-1 text-xs text-[#d4d4d8] transition-colors hover:border-[#f59e0b] hover:text-[#f4f4f5]"
+              >
+                <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+                <span className="max-w-[180px] truncate">{activeUser.full_name}</span>
+                <span className="rounded bg-[#1c1f24] px-1.5 py-0.5 text-[10px] font-medium text-[#fbbf24]">
+                  {formatRoleLabel(activeUser.role)}
+                </span>
               </Link>
-            )}
+              {role === "municipal_officer" && (
+                <Link
+                  href="/system"
+                  className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#a1a1aa] transition-colors hover:bg-[#1c1f24] hover:text-[#f4f4f5] sm:inline-flex"
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#10b981] road-beacon" aria-hidden="true" />
+                  Model &amp; Manuals Ready
+                </Link>
+              )}
+            </div>
           </div>
         </header>
 
@@ -426,26 +459,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {routeAllowed ? (
             children
           ) : (
-            <div className="mx-auto max-w-lg rounded-xl border border-[#1e2d44] bg-[#0f1724] p-6 text-center space-y-4">
+            <div className="mx-auto max-w-lg rounded-xl border border-[#282c34] bg-[#141619] p-6 text-center space-y-4">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fbbf24]">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
-              <h1 className="text-lg font-semibold text-[#f8fafc]">
+              <h1 className="text-lg font-semibold text-[#f4f4f5]">
                 Portal Restricted for {formatRoleLabel(activeUser.role)}
               </h1>
-              <p className="text-xs leading-relaxed text-[#94a3b8]">
+              <p className="text-xs leading-relaxed text-[#a1a1aa]">
                 You are signed in as <strong>{activeUser.full_name}</strong> ({formatRoleLabel(activeUser.role)}). Only features and records meant for your role are shown here.
               </p>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
                 <Link
                   href={fallbackHref}
-                  className="inline-flex items-center rounded-md bg-[#38bdf8] px-4 py-2 text-xs font-medium text-[#080d16] hover:bg-[#7dd3fc]"
+                  className="inline-flex items-center rounded-md bg-[#f59e0b] px-4 py-2 text-xs font-medium text-[#0c0d0f] hover:bg-[#fbbf24]"
                 >
                   {fallbackLabel}
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center rounded-md border border-[#1e2d44] bg-[#080d16] px-4 py-2 text-xs font-medium text-[#cbd5e1] hover:border-[#38bdf8]"
+                  className="inline-flex items-center rounded-md border border-[#282c34] bg-[#0c0d0f] px-4 py-2 text-xs font-medium text-[#d4d4d8] hover:border-[#fbbf24]"
                 >
                   Switch Role / Account
                 </Link>

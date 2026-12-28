@@ -156,19 +156,19 @@ export function SystemInfoClient() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#f1f5f9]">
+          <h1 className="text-xl font-semibold tracking-tight text-[#f4f4f5]">
             Model & Knowledge Base Information
           </h1>
-          <p className="mt-0.5 text-sm text-[#94a3b8]">
+          <p className="mt-0.5 text-sm text-[#a1a1aa]">
             Verified architecture, RDD2022 dataset provenance, and approved RAG
             document inventory
           </p>
         </div>
         <a
           href={getActiveLearningExportUrl()}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#22324a] bg-[#111a28] px-3 text-xs font-medium text-[#e2e8f0] hover:bg-[#172334]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#343944] bg-[#111a28] px-3 text-xs font-medium text-[#e4e4e7] hover:bg-[#1c1f24]"
         >
-          <Download className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
+          <Download className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
           Export YOLO Active-Learning Zip
         </a>
       </div>
@@ -177,18 +177,18 @@ export function SystemInfoClient() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              <Cpu className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
               Detector Architecture & Training Metrics
             </CardTitle>
             <CardDescription>{info.model.status_note}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
-            <div className="flex items-center justify-between rounded-md border border-[#22324a] bg-[#0b111b] p-3">
+            <div className="flex items-center justify-between rounded-md border border-[#343944] bg-[#0c0d0f] p-3">
               <div>
-                <div className="font-medium text-[#f1f5f9]">
+                <div className="font-medium text-[#f4f4f5]">
                   {info.model.architecture}
                 </div>
-                <div className="font-mono text-[11px] text-[#94a3b8]">
+                <div className="font-mono text-[11px] text-[#a1a1aa]">
                   Checkpoint: {info.model.weights_ref}
                   {info.model.active_backend ? ` · Backend: ${info.model.active_backend}` : ""}
                 </div>
@@ -202,19 +202,19 @@ export function SystemInfoClient() {
             </div>
 
             <div>
-              <div className="mb-2 font-medium text-[#94a3b8]">
+              <div className="mb-2 font-medium text-[#a1a1aa]">
                 Canonical 4-Class Taxonomy
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {Object.entries(info.model.class_map).map(([code, id]) => (
                   <div
                     key={code}
-                    className="rounded border border-[#22324a] bg-[#0b111b] px-3 py-2"
+                    className="rounded border border-[#343944] bg-[#0c0d0f] px-3 py-2"
                   >
-                    <span className="font-mono font-semibold text-[#38bdf8]">
+                    <span className="font-mono font-semibold text-[#fbbf24]">
                       {id}: {code}
                     </span>
-                    <div className="text-[11px] text-[#94a3b8]">
+                    <div className="text-[11px] text-[#a1a1aa]">
                       {info.model.class_descriptions[code]}
                     </div>
                   </div>
@@ -224,7 +224,7 @@ export function SystemInfoClient() {
 
             {tm?.overall_test ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94a3b8]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#a1a1aa]">
                   <span>
                     Held-out test metrics ({tm.model ?? "YOLO11n"}, imgsz{" "}
                     {tm.imgsz ?? 640}, {tm.epochs ?? 50} epochs, batch{" "}
@@ -235,7 +235,7 @@ export function SystemInfoClient() {
                     )
                   </span>
                   {tm.standard_pr_test_conf001?.overall && (
-                    <span className="font-mono text-[11px] text-[#38bdf8]">
+                    <span className="font-mono text-[11px] text-[#fbbf24]">
                       PR@0.001 mAP50:{" "}
                       {tm.standard_pr_test_conf001.overall.mAP50?.toFixed(4) ?? "—"}
                     </span>
@@ -250,20 +250,20 @@ export function SystemInfoClient() {
                   ].map(([label, val]) => (
                     <div
                       key={String(label)}
-                      className="rounded border border-[#22324a] bg-[#0b111b] p-2.5"
+                      className="rounded border border-[#343944] bg-[#0c0d0f] p-2.5"
                     >
-                      <div className="text-[11px] text-[#94a3b8]">{label}</div>
-                      <div className="mt-0.5 font-mono text-sm font-semibold text-[#f1f5f9] tabular-nums">
+                      <div className="text-[11px] text-[#a1a1aa]">{label}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-[#f4f4f5] tabular-nums">
                         {typeof val === "number" ? val.toFixed(4) : "—"}
                       </div>
                     </div>
                   ))}
                 </div>
                 {tm.per_class_test && (
-                  <div className="overflow-x-auto rounded border border-[#22324a] bg-[#0b111b]">
+                  <div className="overflow-x-auto rounded border border-[#343944] bg-[#0c0d0f]">
                     <table className="w-full text-left text-[11px]">
                       <thead>
-                        <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                        <tr className="border-b border-[#343944] text-[#a1a1aa]">
                           <th className="px-2.5 py-2 font-medium">Class</th>
                           <th className="px-2.5 py-2 font-medium">Prec</th>
                           <th className="px-2.5 py-2 font-medium">Rec</th>
@@ -272,25 +272,25 @@ export function SystemInfoClient() {
                           <th className="px-2.5 py-2 font-medium">mAP@50-95</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#22324a] font-mono tabular-nums">
+                      <tbody className="divide-y divide-[#343944] font-mono tabular-nums">
                         {Object.entries(tm.per_class_test).map(([cls, m]) => (
                           <tr key={cls}>
-                            <td className="px-2.5 py-1.5 font-semibold text-[#38bdf8]">
+                            <td className="px-2.5 py-1.5 font-semibold text-[#fbbf24]">
                               {cls}
                             </td>
-                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                            <td className="px-2.5 py-1.5 text-[#d4d4d8]">
                               {m.precision?.toFixed(4) ?? "—"}
                             </td>
-                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                            <td className="px-2.5 py-1.5 text-[#d4d4d8]">
                               {m.recall?.toFixed(4) ?? "—"}
                             </td>
-                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                            <td className="px-2.5 py-1.5 text-[#d4d4d8]">
                               {m.f1?.toFixed(4) ?? "—"}
                             </td>
-                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                            <td className="px-2.5 py-1.5 text-[#d4d4d8]">
                               {m.mAP50?.toFixed(4) ?? "—"}
                             </td>
-                            <td className="px-2.5 py-1.5 text-[#cbd5e1]">
+                            <td className="px-2.5 py-1.5 text-[#d4d4d8]">
                               {m.mAP50_95?.toFixed(4) ?? "—"}
                             </td>
                           </tr>
@@ -300,9 +300,9 @@ export function SystemInfoClient() {
                   </div>
                 )}
                 {cal && (
-                  <div className="space-y-2 rounded border border-[#22324a] bg-[#0b111b]/80 p-3">
+                  <div className="space-y-2 rounded border border-[#343944] bg-[#0c0d0f]/80 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-[#f1f5f9]">
+                      <span className="text-[11px] font-medium text-[#f4f4f5]">
                         Empirical Confidence Calibration & CPU Runtime
                       </span>
                       {cal.cpu_latency_benchmark?.speedup_ratio !== undefined && (
@@ -315,23 +315,23 @@ export function SystemInfoClient() {
                     </div>
                     {cal.tiling_ablation_val_120?.tiled_road_roi_2crop &&
                       cal.tiling_ablation_val_120?.baseline_conf025 && (
-                        <p className="text-[11px] text-[#94a3b8]">
+                        <p className="text-[11px] text-[#a1a1aa]">
                           Val-120 ablation: Single-pass Recall{" "}
-                          <span className="font-mono text-[#cbd5e1]">
+                          <span className="font-mono text-[#d4d4d8]">
                             {cal.tiling_ablation_val_120.baseline_conf025.recall?.toFixed(4)}
                           </span>{" "}
                           (TP {cal.tiling_ablation_val_120.baseline_conf025.tp}) vs 2-Tile Road-ROI{" "}
-                          <span className="font-mono text-[#38bdf8]">
+                          <span className="font-mono text-[#fbbf24]">
                             {cal.tiling_ablation_val_120.tiled_road_roi_2crop.recall?.toFixed(4)}
                           </span>{" "}
                           (TP {cal.tiling_ablation_val_120.tiled_road_roi_2crop.tp}).
                         </p>
                       )}
                     {cal.classes && (
-                      <div className="overflow-x-auto rounded border border-[#22324a] bg-[#0b111b]">
+                      <div className="overflow-x-auto rounded border border-[#343944] bg-[#0c0d0f]">
                         <table className="w-full text-left text-[11px]">
                           <thead>
-                            <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                            <tr className="border-b border-[#343944] text-[#a1a1aa]">
                               <th className="px-2.5 py-1.5 font-medium">Class</th>
                               <th className="px-2.5 py-1.5 font-medium">Opt Conf</th>
                               <th className="px-2.5 py-1.5 font-medium">Prec @ Opt</th>
@@ -339,22 +339,22 @@ export function SystemInfoClient() {
                               <th className="px-2.5 py-1.5 font-medium">Opt F1</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#22324a] font-mono tabular-nums">
+                          <tbody className="divide-y divide-[#343944] font-mono tabular-nums">
                             {Object.entries(cal.classes).map(([cls, c]) => (
                               <tr key={cls}>
-                                <td className="px-2.5 py-1 font-semibold text-[#38bdf8]">
+                                <td className="px-2.5 py-1 font-semibold text-[#fbbf24]">
                                   {cls}
                                 </td>
-                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                <td className="px-2.5 py-1 text-[#d4d4d8]">
                                   {c.optimal_f1_conf?.toFixed(2) ?? "—"}
                                 </td>
-                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                <td className="px-2.5 py-1 text-[#d4d4d8]">
                                   {c.precision_at_opt?.toFixed(3) ?? "—"}
                                 </td>
-                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                <td className="px-2.5 py-1 text-[#d4d4d8]">
                                   {c.recall_at_opt?.toFixed(3) ?? "—"}
                                 </td>
-                                <td className="px-2.5 py-1 text-[#cbd5e1]">
+                                <td className="px-2.5 py-1 text-[#d4d4d8]">
                                   {c.optimal_f1?.toFixed(3) ?? "—"}
                                 </td>
                               </tr>
@@ -367,13 +367,13 @@ export function SystemInfoClient() {
                 )}
               </div>
             ) : info.model.training_metrics ? (
-              <pre className="max-h-48 overflow-auto rounded border border-[#22324a] bg-[#0b111b] p-3 font-mono text-[11px] text-[#cbd5e1]">
+              <pre className="max-h-48 overflow-auto rounded border border-[#343944] bg-[#0c0d0f] p-3 font-mono text-[11px] text-[#d4d4d8]">
                 {JSON.stringify(info.model.training_metrics, null, 2)}
               </pre>
             ) : (
-              <div className="rounded-md border border-dashed border-[#22324a] bg-[#0b111b]/60 p-3 text-[#94a3b8]">
+              <div className="rounded-md border border-dashed border-[#343944] bg-[#0c0d0f]/60 p-3 text-[#a1a1aa]">
                 No held-out test metrics recorded yet. Run{" "}
-                <span className="font-mono text-[#f1f5f9]">
+                <span className="font-mono text-[#f4f4f5]">
                   notebooks/train_yolo11n_kaggle.ipynb
                 </span>{" "}
                 on Kaggle GPU to generate real precision, recall, F1, and mAP
@@ -386,7 +386,7 @@ export function SystemInfoClient() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+              <Database className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
               {datasetTitle}
             </CardTitle>
             <CardDescription>
@@ -395,7 +395,7 @@ export function SystemInfoClient() {
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             {!ds?.splits ? (
-              <p className="text-[#94a3b8]">
+              <p className="text-[#a1a1aa]">
                 No dataset_summary.json found at configured data root.
               </p>
             ) : (
@@ -406,29 +406,29 @@ export function SystemInfoClient() {
                     return (
                       <div
                         key={sp}
-                        className="rounded border border-[#22324a] bg-[#0b111b] p-2.5"
+                        className="rounded border border-[#343944] bg-[#0c0d0f] p-2.5"
                       >
-                        <div className="font-mono uppercase text-[#38bdf8]">
+                        <div className="font-mono uppercase text-[#fbbf24]">
                           {sp}
                         </div>
-                        <div className="mt-1 font-mono text-base font-semibold text-[#f1f5f9] tabular-nums">
+                        <div className="mt-1 font-mono text-base font-semibold text-[#f4f4f5] tabular-nums">
                           {row?.images.toLocaleString() ?? "0"}
                         </div>
-                        <div className="text-[11px] text-[#94a3b8] tabular-nums">
+                        <div className="text-[11px] text-[#a1a1aa] tabular-nums">
                           {row?.total_boxes.toLocaleString() ?? 0} boxes
                         </div>
                       </div>
                     );
                   })}
                 </div>
-                <div className="rounded border border-[#22324a] bg-[#0b111b] p-3 text-[11px] text-[#94a3b8]">
+                <div className="rounded border border-[#343944] bg-[#0c0d0f] p-3 text-[11px] text-[#a1a1aa]">
                   Excluded non-target images:{" "}
-                  <span className="font-mono text-[#f1f5f9]">
+                  <span className="font-mono text-[#f4f4f5]">
                     {ds.audit?.excluded_non_target_images ?? 0}
                   </span>{" "}
                   · Near-duplicate links grouped (dHash ≤{" "}
                   {ds.grouping?.dhash_threshold ?? 6}):{" "}
-                  <span className="font-mono text-[#f1f5f9]">
+                  <span className="font-mono text-[#f4f4f5]">
                     {ds.grouping?.near_duplicate_links ?? 0}
                   </span>{" "}
                   · Cross-split overlaps:{" "}
@@ -437,8 +437,8 @@ export function SystemInfoClient() {
                   </span>
                 </div>
                 {ds.split_method_limitation && (
-                  <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-                    <strong className="text-[#f1f5f9]">Limitation:</strong>{" "}
+                  <p className="text-[11px] leading-relaxed text-[#a1a1aa]">
+                    <strong className="text-[#f4f4f5]">Limitation:</strong>{" "}
                     {ds.split_method_limitation}
                   </p>
                 )}
@@ -451,7 +451,7 @@ export function SystemInfoClient() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[#38bdf8]" aria-hidden="true" />
+            <BookOpen className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
             RAG Knowledge Base & Document Inventory
           </CardTitle>
           <CardDescription>
@@ -463,14 +463,14 @@ export function SystemInfoClient() {
         </CardHeader>
         <CardContent>
           {info.rag.documents.length === 0 ? (
-            <p className="text-xs text-[#94a3b8]">
+            <p className="text-xs text-[#a1a1aa]">
               No approved maintenance documents registered yet.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#22324a] text-[#94a3b8]">
+                  <tr className="border-b border-[#343944] text-[#a1a1aa]">
                     <th className="py-2 pr-3 font-medium">Identifier</th>
                     <th className="py-2 pr-3 font-medium">Title</th>
                     <th className="py-2 pr-3 font-medium">Edition</th>
@@ -479,20 +479,20 @@ export function SystemInfoClient() {
                     <th className="py-2 font-medium">Source PDF</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#22324a]">
+                <tbody className="divide-y divide-[#343944]">
                   {info.rag.documents.map((doc) => (
                     <tr key={doc.source_id}>
-                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[#38bdf8]">
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[#fbbf24]">
                         {doc.identifier}
                       </td>
-                      <td className="py-2.5 pr-3 text-[#f1f5f9]">{doc.title}</td>
-                      <td className="py-2.5 pr-3 text-[#94a3b8]">
+                      <td className="py-2.5 pr-3 text-[#f4f4f5]">{doc.title}</td>
+                      <td className="py-2.5 pr-3 text-[#a1a1aa]">
                         {doc.edition}
                       </td>
-                      <td className="py-2.5 pr-3 text-[#94a3b8]">
+                      <td className="py-2.5 pr-3 text-[#a1a1aa]">
                         {doc.license_status}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#64748b]">
+                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#71717a]">
                         {doc.sha256.slice(0, 12)}...
                       </td>
                       <td className="py-2.5">
@@ -500,7 +500,7 @@ export function SystemInfoClient() {
                           href={getRagDocumentPdfUrl(doc.source_id)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-[#38bdf8] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#fbbf24] hover:underline"
                         >
                           Open
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -514,12 +514,12 @@ export function SystemInfoClient() {
           )}
           <form
             onSubmit={handleSopUpload}
-            className="mt-5 space-y-3 rounded-md border border-[#22324a] bg-[#0b111b]/80 p-4"
+            className="mt-5 space-y-3 rounded-md border border-[#343944] bg-[#0c0d0f]/80 p-4"
           >
-            <div className="text-xs font-semibold text-[#f1f5f9]">
+            <div className="text-xs font-semibold text-[#f4f4f5]">
               Add Organization-Approved SOP / Spec PDF (Local Index Only)
             </div>
-            <p className="text-[11px] text-[#94a3b8]">
+            <p className="text-[11px] text-[#a1a1aa]">
               Upload licensed local manuals (e.g., IRC:82, MoRTH Clause 3004, State DOT Specs) to index alongside public FHWA references without redistributing them.
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -529,7 +529,7 @@ export function SystemInfoClient() {
                 aria-label="Local approved SOP PDF"
                 disabled={uploadingSop}
                 onChange={(e) => setSopFile(e.target.files?.[0] ?? null)}
-                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                className="rounded border border-[#343944] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
               />
               <input
                 type="text"
@@ -537,7 +537,7 @@ export function SystemInfoClient() {
                 disabled={uploadingSop}
                 onChange={(e) => setSopTitle(e.target.value)}
                 placeholder="Manual title (e.g., IRC:82 Bituminous Maintenance)"
-                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                className="rounded border border-[#343944] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
               />
               <input
                 type="text"
@@ -545,7 +545,7 @@ export function SystemInfoClient() {
                 disabled={uploadingSop}
                 onChange={(e) => setSopId(e.target.value)}
                 placeholder="Identifier (e.g., IRC-82)"
-                className="rounded border border-[#22324a] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                className="rounded border border-[#343944] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-3">

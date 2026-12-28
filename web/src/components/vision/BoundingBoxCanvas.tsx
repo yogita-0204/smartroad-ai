@@ -95,7 +95,7 @@ export function BoundingBoxCanvas({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[#94a3b8]">
+        <span className="text-xs font-medium text-[#a1a1aa]">
           {viewMode === "draw"
             ? "Drag or touch-drag on road surface to mark a missed defect"
             : viewMode === "interactive"
@@ -113,7 +113,7 @@ export function BoundingBoxCanvas({
           >
             <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-          <span className="px-1 font-mono text-[11px] text-[#cbd5e1] tabular-nums">
+          <span className="px-1 font-mono text-[11px] text-[#d4d4d8] tabular-nums">
             {zoom.toFixed(1)}x
           </span>
           <Button
@@ -181,9 +181,9 @@ export function BoundingBoxCanvas({
         </div>
       </div>
 
-      <div className="relative overflow-auto rounded-lg border border-[#22324a] bg-[#0b111b]">
+      <div className="relative overflow-auto rounded-lg border border-[#343944] bg-[#0c0d0f]">
         {imgError ? (
-          <div className="flex h-80 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#94a3b8]">
+          <div className="flex h-80 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#a1a1aa]">
             <span>Unable to load inspection image from backend media route.</span>
             <Button type="button" size="sm" variant="secondary" onClick={() => setImgError(false)}>
               Retry load
@@ -288,7 +288,7 @@ export function BoundingBoxCanvas({
                         y={rect.y}
                         width={rect.width}
                         height={rect.height}
-                        fill={isSelected ? "rgba(56, 189, 248, 0.14)" : "transparent"}
+                        fill={isSelected ? "rgba(245, 158, 11, 0.14)" : "transparent"}
                         stroke={meta.stroke}
                         strokeWidth={isSelected ? 4 : 2.5}
                       />
@@ -299,7 +299,7 @@ export function BoundingBoxCanvas({
                         fontSize={fontSizePx}
                         fontWeight="600"
                         paintOrder="stroke"
-                        stroke="#0b111b"
+                        stroke="#0c0d0f"
                         strokeWidth={4}
                       >
                         {compactLabels
@@ -331,7 +331,7 @@ export function BoundingBoxCanvas({
                         fontSize={Math.max(13, Math.round(naturalSize.w * 0.022))}
                         fontWeight="600"
                         paintOrder="stroke"
-                        stroke="#0b111b"
+                        stroke="#0c0d0f"
                         strokeWidth={4}
                       >
                         Manual {m.class_name}
@@ -345,8 +345,8 @@ export function BoundingBoxCanvas({
                     y={Math.min(dragStart.y, dragCur.y)}
                     width={Math.abs(dragCur.x - dragStart.x)}
                     height={Math.abs(dragCur.y - dragStart.y)}
-                    fill="rgba(56, 189, 248, 0.18)"
-                    stroke="#38bdf8"
+                    fill="rgba(245, 158, 11, 0.18)"
+                    stroke="#fbbf24"
                     strokeDasharray="5 3"
                     strokeWidth={2.5}
                   />
@@ -357,9 +357,9 @@ export function BoundingBoxCanvas({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#94a3b8]">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#a1a1aa]">
         <span className="inline-flex items-center gap-1.5">
-          <Pointer className="h-3 w-3 text-[#38bdf8]" aria-hidden="true" />
+          <Pointer className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
           Zoom up to 3.0x or touch-drag to capture missed hairline cracks
         </span>
         {(["confirmed", "pending", "uncertain", "rejected"] as const).map((k) => {
