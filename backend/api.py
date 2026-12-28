@@ -1398,7 +1398,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return meta
 
     @app.get("/municipal/rate-card", response_model=MunicipalRateCardOut)
-    def get_municipal_rate_card() -> MunicipalRateCardOut:
+    def get_municipal_rate_card(request: Request) -> MunicipalRateCardOut:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         return MunicipalRateCardOut(**svc.store.get_rate_card())
 
     @app.put("/municipal/rate-card", response_model=MunicipalRateCardOut)

@@ -814,6 +814,7 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert client.get("/dashboard/summary").status_code == 403
     assert client.get("/inspections").status_code == 403
     assert client.get("/work-orders").status_code == 403
+    assert client.get("/municipal/rate-card").status_code == 403
     assert any(r["id"] == tid for r in client.get("/public/tickets").json())
 
     # Second distinct citizen reports the same open spot -> merges without saving duplicate image
