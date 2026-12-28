@@ -563,7 +563,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 detail.work_plan = sanitized_wp
             detail.guidance_history = []
         elif redact_for_role == "public":
-            detail.inspection.exif = {}
+            detail.exif = {}
             detail.citizen_reports = []
             detail.audit_timeline = []
             detail.guidance_history = []
@@ -1478,10 +1478,6 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return out
 
     @app.get("/rag/documents/{source_id}/pdf")
-    def get_rag_source_pdf(source_id: str) -> FileResponse:
-        docs = load_registry(svc.rag_paths)
-        meta = docs.get(source_id)
-    @app.get("/rag/documents/{source_id}/pdf")
     def get_rag_source_pdf(source_id: str, request: Request) -> FileResponse:
         _require_role(request, ("municipal_officer",))
         docs = load_registry(svc.rag_paths)
@@ -1496,8 +1492,10 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return FileResponse(
             path=str(resolved),
             media_type="application/pdf",
+            filename=safe_pdf_name,
+            content_disposition_type="inline",
             headers={
-                "Content-Disposition": f'inline; filename="{safe_pdf_name}"',
+                "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
             },
         )

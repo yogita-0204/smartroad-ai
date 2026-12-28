@@ -846,6 +846,11 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert r_merge.json()["merged_into_existing_ticket"] is True
     assert r_merge.json()["inspection"]["citizen_report_count"] == 2
 
+    # Citizen tracker loads redacted public DTO cleanly without 500 or PII leak
+    pub = client.get(f"/public/tickets/{tid}")
+    assert pub.status_code == 200
+    assert pub.json()["citizen_reports"] == [] and pub.json()["audit_timeline"] == []
+
     # Officer logs in, configures SoR, and assigns crew with depth_band="deep"
     off = client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
     assert off.status_code == 200
@@ -885,6 +890,8 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     # Crew logs in and submits UNRELATED scene_b -> pending audit + high fraud risk alert
     cr = client.post("/auth/login", json={"contact_id": "crew@smartroad.local", "password": "crew123"})
     assert cr.status_code == 200
+    crew_ticket = client.get(f"/inspections/{tid}").json()
+    assert crew_ticket["work_plan"]["estimated_cost"] is None
     wo_list = client.get("/work-orders?mine_only=true").json()
     assert any(w["inspection_id"] == tid for w in wo_list)
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Users,
   Wrench,
+  X,
 } from "lucide-react";
 import {
   getAfterSourceMediaUrl,
@@ -41,56 +42,70 @@ function getStageIndex(detail: InspectionDetail): number {
 
 const STAGES = [
   { label: "Reported", desc: "Hazard photo & location logged" },
-  { label: "Crew Assigned", desc: "PWD officer dispatched repair team" },
-  { label: "Repair Uploaded", desc: "Crew uploaded post-fix road photo" },
-  { label: "Verified Fixed", desc: "Before vs After audit closed ticket" },
+  { label: "Crew Assigned", desc: "Municipal engineer assigned crew" },
+  { label: "Repair Uploaded", desc: "Crew uploaded completed fix photo" },
+  { label: "Verified Fixed", desc: "Final repair verification closed ticket" },
 ];
+
+type StatusFilter = "all" | "open" | "assigned" | "resolved";
 
 export function CitizenTrackClient() {
   const searchParams = useSearchParams();
-  const initialId = Number(searchParams.get("id") || "0") || null;
+  const urlTicketId = Number(searchParams.get("id") || "0") || null;
 
   const [tickets, setTickets] = useState<InspectionSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selected, setSelected] = useState<InspectionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  async function loadList(query = "") {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const rows = await listPublicTickets(query);
-      setTickets(rows);
-      const targetId = initialId || rows[0]?.id || null;
-      if (targetId && !selected) {
-        try {
-          const detail = await getPublicTicket(targetId);
-          setSelected(detail);
-        } catch {
-          // ignore if missing
+  const loadList = useCallback(
+    async (query = "", preferId: number | null = urlTicketId) => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const rows = await listPublicTickets(query);
+        setTickets(rows);
+        const targetId = preferId || rows[0]?.id || null;
+        if (targetId) {
+          try {
+            const detail = await getPublicTicket(targetId);
+            setSelected(detail);
+          } catch (err) {
+            if (preferId) {
+              setErrorMsg(err instanceof Error ? err.message : "Could not load requested complaint.");
+            }
+          }
+        } else {
+          setSelected(null);
         }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Could not load your complaints.");
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not load public tickets.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+    [urlTicketId]
+  );
 
   useEffect(() => {
-    void loadList("");
+    void loadList("", urlTicketId);
     const onAuth = () => {
       setSelected(null);
-      void loadList("");
+      void loadList("", urlTicketId);
     };
     window.addEventListener("smartroad-auth-changed", onAuth);
     return () => window.removeEventListener("smartroad-auth-changed", onAuth);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadList, urlTicketId]);
 
   async function handleSelectTicket(id: number) {
     setErrorMsg(null);
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("id", String(id));
+      window.history.replaceState(null, "", nextUrl.toString());
+    }
     try {
       const d = await getPublicTicket(id);
       setSelected(d);
@@ -99,17 +114,31 @@ export function CitizenTrackClient() {
     }
   }
 
+  const filteredTickets = tickets.filter((t) => {
+    if (statusFilter === "resolved") return t.repair_status === "resolved";
+    if (statusFilter === "assigned")
+      return t.repair_status !== "resolved" && (t.work_order_status === "crew_assigned" || t.work_order_status === "repair_submitted");
+    if (statusFilter === "open")
+      return t.repair_status !== "resolved" && t.work_order_status !== "crew_assigned" && t.work_order_status !== "repair_submitted";
+    return true;
+  });
+
   const stageIdx = selected ? getStageIndex(selected) : 0;
+  const selectedStatusLabel = selected
+    ? selected.inspection.repair_status === "resolved"
+      ? "Verified Fixed"
+      : formatWorkOrderStatus(selected.inspection.work_order_status)
+    : "";
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Track Your Road Complaints
+            My Road Complaints
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Follow only the complaints you submitted or supported — from crew dispatch to verified Before/After repair proof.
+            Follow the status of complaints you submitted or supported — from crew assignment to verified repair photos.
           </p>
         </div>
         <Link
@@ -129,44 +158,84 @@ export function CitizenTrackClient() {
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Searchable Public Tickets */}
+        {/* Left: Searchable Citizen Complaints */}
         <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-sm">Your Submitted Tickets</CardTitle>
-            <CardDescription>Search your complaints by Ticket #ID, road corridor, or landmark.</CardDescription>
+          <CardHeader className="space-y-3">
+            <div>
+              <CardTitle className="text-sm">Your Submitted Complaints</CardTitle>
+              <CardDescription>Search by Ticket #ID, road name, or landmark.</CardDescription>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void loadList(searchQuery);
+                void loadList(searchQuery, null);
               }}
-              className="mt-2 flex gap-2"
+              className="flex gap-2"
             >
               <label htmlFor="track-search" className="sr-only">
                 Search ticket or road
               </label>
-              <input
-                id="track-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ticket #20 or MG Road..."
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
-              />
+              <div className="relative flex-1">
+                <input
+                  id="track-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Ticket #20 or MG Road..."
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-1.5 pr-7 pl-3 text-xs text-[var(--text-primary)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearchQuery("");
+                      void loadList("", null);
+                    }}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               <Button type="submit" size="sm" variant="secondary">
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
                 Find
               </Button>
             </form>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "open", label: "Unassigned" },
+                  { id: "assigned", label: "In Progress" },
+                  { id: "resolved", label: "Fixed" },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setStatusFilter(pill.id)}
+                  className={`rounded-md border px-2.5 py-1 font-medium transition-colors ${
+                    statusFilter === pill.id
+                      ? "border-[#f59e0b] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
           </CardHeader>
           <CardContent className="max-h-[540px] space-y-2 overflow-y-auto">
             {loading ? (
-              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">Loading public queue...</div>
-            ) : tickets.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">Loading complaints...</div>
+            ) : filteredTickets.length === 0 ? (
               <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
-                No public tickets found.
+                No matching complaints found.
               </div>
             ) : (
-              tickets.map((t) => {
+              filteredTickets.map((t) => {
                 const isActive = selected?.inspection.id === t.id;
                 const isFixed = t.repair_status === "resolved";
                 return (
@@ -202,12 +271,12 @@ export function CitizenTrackClient() {
           </CardContent>
         </Card>
 
-        {/* Right: Ticket Lifecycle Stepper, Before/After Slider & Audit Timeline */}
+        {/* Right: Ticket Lifecycle Stepper & Before/After Photos */}
         <div className="space-y-4 lg:col-span-7">
           {!selected ? (
             <Card>
               <CardContent className="p-8 text-center text-xs text-[var(--text-secondary)]">
-                Select any ticket on the left to inspect its live progress and proof photos.
+                Select any complaint on the left to check its repair progress and proof photos.
               </CardContent>
             </Card>
           ) : (
@@ -220,7 +289,8 @@ export function CitizenTrackClient() {
                         Ticket #{selected.inspection.id} — {selected.inspection.corridor_id || "Road Spot"}
                       </CardTitle>
                       <CardDescription className="mt-1">
-                        {selected.inspection.chainage || selected.inspection.media_ref}
+                        {selected.inspection.chainage || selected.inspection.media_ref} · Submitted{" "}
+                        {formatLocalTimestamp(selected.inspection.created_at)}
                       </CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -228,13 +298,12 @@ export function CitizenTrackClient() {
                         {selected.inspection.citizen_report_count ?? 1} citizen report(s)
                       </Badge>
                       <Badge variant={selected.inspection.repair_status === "resolved" ? "success" : "warning"}>
-                        {selected.inspection.repair_status === "resolved" ? "Verified Fixed" : "Active Repair"}
+                        {selectedStatusLabel}
                       </Badge>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-5">
-                  {/* 4-Stage Visual Stepper */}
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {STAGES.map((st, idx) => {
                       const done = idx <= stageIdx;
@@ -272,25 +341,21 @@ export function CitizenTrackClient() {
                       </div>
                       {selected.work_order.target_sla_date && (
                         <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                          Target SLA: {selected.work_order.target_sla_date}
+                          Target Completion: {selected.work_order.target_sla_date}
                         </span>
                       )}
                     </div>
                   )}
 
-                  {/* Before vs After Interactive Comparison OR Before Photo */}
                   {selected.inspection.has_after_image ? (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[var(--text-primary)]">
-                          Before vs After Repair Proof
+                          Before vs After Repair Photos
                         </span>
-                        {selected.inspection.after_scene_match !== null &&
-                          selected.inspection.after_scene_match !== undefined && (
-                            <Badge variant={selected.inspection.after_scene_match >= 0.45 ? "success" : "warning"}>
-                              Scene Match {(selected.inspection.after_scene_match * 100).toFixed(0)}%
-                            </Badge>
-                          )}
+                        {selected.inspection.repair_status === "resolved" && (
+                          <Badge variant="success">Verified Complete</Badge>
+                        )}
                       </div>
                       <BeforeAfterSlider
                         beforeUrl={getSourceMediaUrl(selected.inspection.id)}
@@ -317,7 +382,7 @@ export function CitizenTrackClient() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-sm">
                     <ShieldCheck className="h-4 w-4 text-[#10b981]" aria-hidden="true" />
-                    Public Verification Timeline
+                    Status Updates
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
@@ -326,6 +391,9 @@ export function CitizenTrackClient() {
                       <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
                       Ticket #{selected.inspection.id} logged on{" "}
                       {formatLocalTimestamp(selected.inspection.created_at)}.
+                      {selected.work_order?.crew_name
+                        ? ` Crew ${selected.work_order.crew_name} assigned.`
+                        : ""}
                     </div>
                   ) : (
                     selected.audit_timeline!.map((ev) => (

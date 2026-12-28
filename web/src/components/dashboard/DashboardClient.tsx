@@ -14,7 +14,6 @@ import { getDashboardSummary } from "@/lib/api";
 import type { DashboardSummary } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { RoadCorridorHero } from "@/components/ui/RoadCorridorHero";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KpiStrip } from "@/components/dashboard/KpiStrip";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
@@ -25,7 +24,7 @@ const QUICK_WORKFLOWS = [
     href: "/inspect/image",
     title: "Inspect Road Photo",
     description:
-      "Upload road photos to detect potholes and cracks, verify boxes, and save crew notes.",
+      "Upload road photos to detect potholes and cracks, confirm areas, and save crew notes.",
     action: "Open Photo Inspection",
     icon: ImageIcon,
     accent: "text-[var(--accent-text)] bg-[#f59e0b]/12 border-[#f59e0b]/30",
@@ -34,7 +33,7 @@ const QUICK_WORKFLOWS = [
     href: "/inspect/video",
     title: "Analyze Survey Video",
     description:
-      "Scan dashcam footage frame-by-frame, group repeated potholes into tracks, and review keyframes.",
+      "Scan dashcam footage frame-by-frame to locate repeated hazards along a route.",
     action: "Open Survey Video",
     icon: Video,
     accent: "text-emerald-700 dark:text-[#34d399] bg-[#10b981]/12 border-[#10b981]/30",
@@ -73,22 +72,18 @@ export function DashboardClient() {
   }, [load]);
 
   return (
-    <div className="space-y-8">
-      <RoadCorridorHero
-        variant="compact"
-        badgeText="Municipal Road Operations"
-        headline="Road Maintenance Overview"
-        subline="Review reported road hazards, assign repair crews, and confirm completed roadwork across your city."
-      />
-
-      {/* Action Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-6">
+      {/* Crisp Operations Header (keeps KPIs & charts immediately visible above the fold) */}
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Operations &amp; Priority Actions
-          </h2>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f59e0b]/40 bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
+            Municipal Road Operations
+          </span>
+          <h1 className="mt-1.5 font-display text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+            Road Maintenance Overview
+          </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Start a road inspection or filter tickets waiting for verification below.
+            Review reported road hazards, assign repair crews, and confirm completed roadwork across your city.
           </p>
         </div>
         <Button

@@ -23,6 +23,7 @@ import {
   flagInspectionSpam,
   getAfterEvidenceMediaUrl,
   getAfterSourceMediaUrl,
+  getInspectionDetail,
   getMunicipalRateCard,
   getSourceMediaUrl,
   getEvidenceMediaUrl,
@@ -150,14 +151,9 @@ export function MunicipalWorkPlanCard({
     setErrorMsg(null);
     try {
       await updateMunicipalRateCard(rateDraft);
-      // Reload inspection so server recomputes work_plan from persisted SQLite rate card
-      const resp = await fetch(`/api/backend/inspections/${detail.inspection.id}`, {
-        cache: "no-store",
-      });
-      if (resp.ok) {
-        onUpdated((await resp.json()) as InspectionDetail);
-      }
-      setRateMsg("Agency rate card saved to SQLite & budget updated.");
+      const refreshed = await getInspectionDetail(detail.inspection.id);
+      onUpdated(refreshed);
+      setRateMsg("Municipal rate card saved and budget updated.");
       setShowRates(false);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to save rate card.");
@@ -197,6 +193,7 @@ export function MunicipalWorkPlanCard({
   }
 
   async function handleReopen() {
+    if (!window.confirm("Reopen this resolved repair ticket for follow-up work?")) return;
     setReopening(true);
     setErrorMsg(null);
     try {
@@ -255,17 +252,23 @@ export function MunicipalWorkPlanCard({
   }
 
   async function handleFlagSpam() {
+    const nextSpam = detail.inspection.spam_status === "spam_rejected" ? "clean" : "spam_rejected";
+    if (
+      nextSpam === "spam_rejected" &&
+      !window.confirm("Flag this upload as spam/invalid and exclude it from active operational queues?")
+    ) {
+      return;
+    }
     setFlaggingSpam(true);
     setErrorMsg(null);
     try {
-      const nextSpam = detail.inspection.spam_status === "spam_rejected" ? "clean" : "spam_rejected";
       await flagInspectionSpam(
         detail.inspection.id,
         nextSpam,
         nextSpam === "spam_rejected" ? "Flagged by Municipal Officer as invalid/non-road upload." : "Restored to clean queue."
       );
-      const resp = await fetch(`/api/backend/inspections/${detail.inspection.id}`, { cache: "no-store", credentials: "include" });
-      if (resp.ok) onUpdated((await resp.json()) as InspectionDetail);
+      const refreshed = await getInspectionDetail(detail.inspection.id);
+      onUpdated(refreshed);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to update spam status.");
     } finally {
@@ -274,6 +277,12 @@ export function MunicipalWorkPlanCard({
   }
 
   async function handleAuditRepair(action: "approve" | "reject") {
+    if (
+      action === "reject" &&
+      !window.confirm("Reject this crew repair proof and send the job back for re-work?")
+    ) {
+      return;
+    }
     setAuditingRepair(true);
     setErrorMsg(null);
     try {
@@ -675,9 +684,14 @@ export function MunicipalWorkPlanCard({
               <Button type="submit" size="sm" disabled={savingRates}>
                 {savingRates ? "Saving..." : "Save City Rate-Card"}
               </Button>
-              {rateMsg && <span className="text-emerald-700 dark:text-[#34d399]">{rateMsg}</span>}
             </div>
           </form>
+        )}
+
+        {rateMsg && (
+          <div className="rounded-md border border-[#10b981]/35 bg-[#10b981]/10 px-3 py-2 text-xs text-emerald-700 dark:text-[#34d399]" role="status">
+            {rateMsg}
+          </div>
         )}
 
         {/* 3. Crew, Equipment & Rate-Card Summary + Repair Steps */}
@@ -722,7 +736,7 @@ export function MunicipalWorkPlanCard({
             <div className="h-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--text-primary)]">
-                  Crew, Time &amp; Agency Budget
+                  {readOnlyCrew ? "Crew & Time Estimate" : "Crew, Time & Agency Budget"}
                 </span>
                 <Calculator className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
               </div>
@@ -749,15 +763,19 @@ export function MunicipalWorkPlanCard({
                         : "—"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--text-secondary)]">Indicative agency budget</span>
-                    <span className="shrink-0 whitespace-nowrap font-mono text-base font-semibold text-emerald-700 dark:text-[#34d399]">
-                      {plan.currency} {plan.estimated_cost?.toLocaleString() ?? "0"}
-                    </span>
-                  </div>
-                  <p className="pt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                    Calculated strictly from {plan.agency_name || "saved municipal"} SoR rates ({plan.basis === "confirmed" ? "verified counts" : "pending AI preview"} · {plan.depth_label ?? "Medium band"}).
-                  </p>
+                  {!readOnlyCrew && (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-secondary)]">Indicative agency budget</span>
+                        <span className="shrink-0 whitespace-nowrap font-mono text-base font-semibold text-emerald-700 dark:text-[#34d399]">
+                          {plan.currency} {plan.estimated_cost?.toLocaleString() ?? "0"}
+                        </span>
+                      </div>
+                      <p className="pt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                        Calculated strictly from {plan.agency_name || "saved municipal"} SoR rates ({plan.basis === "confirmed" ? "verified counts" : "pending AI preview"} · {plan.depth_label ?? "Medium band"}).
+                      </p>
+                    </>
+                  )}
                   {plan.depth_materials_note && (
                     <p className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--text-primary)]">
                       <strong>Materials ({plan.depth_band}):</strong> {plan.depth_materials_note}
@@ -945,6 +963,12 @@ export function MunicipalWorkPlanCard({
                     )}
                   </div>
                 </div>
+              )}
+
+              {showSlider && detail.inspection.resolution_note && (
+                <p className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+                  <strong>Crew note:</strong> {detail.inspection.resolution_note}
+                </p>
               )}
 
               {!isResolved && !readOnlyCrew && (

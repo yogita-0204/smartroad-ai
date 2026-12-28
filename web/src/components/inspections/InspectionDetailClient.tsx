@@ -507,14 +507,20 @@ export function InspectionDetailClient({
                           {m.note ? ` · ${m.note}` : ""}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        aria-label={`Delete manual observation ${m.id}`}
-                        onClick={() => void handleDeleteManualObs(m.id)}
-                        className="text-[var(--text-secondary)] hover:text-red-600 dark:text-[#f87171]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      {!isCrewView && (
+                        <button
+                          type="button"
+                          aria-label={`Delete manual observation ${m.id}`}
+                          onClick={() => {
+                            if (window.confirm(`Delete added defect M${m.id}?`)) {
+                              void handleDeleteManualObs(m.id);
+                            }
+                          }}
+                          className="text-[var(--text-secondary)] hover:text-red-600 dark:text-[#f87171]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

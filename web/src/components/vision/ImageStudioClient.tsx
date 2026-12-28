@@ -83,6 +83,7 @@ export function ImageStudioClient() {
   const [savingNote, setSavingNote] = useState(false);
   const [runningVlm, setRunningVlm] = useState(false);
   const [runningPlaybook, setRunningPlaybook] = useState(false);
+  const [vlmError, setVlmError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noteStatus, setNoteStatus] = useState<string | null>(null);
 
@@ -311,14 +312,14 @@ export function ImageStudioClient() {
   async function handleRunVlm() {
     if (!detail) return;
     setRunningVlm(true);
-    setErrorMsg(null);
+    setVlmError(null);
     try {
       await runVlmVerification(detail.inspection.id);
       const refreshed = await getInspectionDetail(detail.inspection.id);
       setDetail(refreshed);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Visual second opinion failed."
+      setVlmError(
+        err instanceof Error ? err.message : "Surface second opinion request failed."
       );
     } finally {
       setRunningVlm(false);
@@ -328,14 +329,14 @@ export function ImageStudioClient() {
   async function handleGeneratePlaybook() {
     if (!detail) return;
     setRunningPlaybook(true);
-    setErrorMsg(null);
+    setVlmError(null);
     try {
       await generateInspectionPlaybook(detail.inspection.id);
       const refreshed = await getInspectionDetail(detail.inspection.id);
       setDetail(refreshed);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Playbook generation failed."
+      setVlmError(
+        err instanceof Error ? err.message : "Repair plan generation failed."
       );
     } finally {
       setRunningPlaybook(false);
@@ -613,7 +614,7 @@ export function ImageStudioClient() {
             {runningDetect && (
               <div className="mt-4 relative overflow-hidden rounded-lg border border-[#f59e0b]/45 bg-[var(--bg-elevated)] px-4 py-3 text-xs text-[var(--accent-text)]">
                 <span className="relative font-medium">
-                  Running YOLO11n ONNX asphalt surface scan{batchProgress ? ` (${batchProgress})` : ""}...
+                  Scanning road photo for potholes and cracks{batchProgress ? ` (${batchProgress})` : ""}...
                 </span>
               </div>
             )}
@@ -696,10 +697,8 @@ export function ImageStudioClient() {
                       </Badge>
                     </div>
                   </div>
-                  <div className="font-mono text-[11px] text-[var(--text-secondary)]">
-                    {detail.quality?.width}x{detail.quality?.height} · BlurVar{" "}
-                    {detail.quality?.blur_laplacian_var} · MeanLuma{" "}
-                    {detail.quality?.mean_luma}/255
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    Resolution: {detail.quality?.width}×{detail.quality?.height} px
                   </div>
                   {(detail.quality?.warnings ?? []).map((w, i) => (
                     <p key={i} className="text-[var(--accent-text)]">
@@ -884,6 +883,16 @@ export function ImageStudioClient() {
                     Open in Repair Guide -&gt;
                   </Link>
                 </div>
+
+                {vlmError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-md border border-[#ef4444]/40 bg-[#ef4444]/10 px-3 py-2 text-xs text-red-600 dark:text-[#f87171]"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{vlmError}</span>
+                  </div>
+                )}
 
                 {detail.latest_vlm && (
                   <div className="space-y-2 rounded-md border border-[#fbbf24]/30 bg-[var(--bg-elevated)] p-3 text-xs">

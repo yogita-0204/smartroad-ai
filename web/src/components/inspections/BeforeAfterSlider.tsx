@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 interface BeforeAfterSliderProps {
   beforeUrl: string;
@@ -16,16 +16,40 @@ export function BeforeAfterSlider({
   afterLabel = "After Repair",
 }: BeforeAfterSliderProps) {
   const [splitPct, setSplitPct] = useState(50);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  function updateFromPointer(clientX: number) {
+    const el = frameRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.max(5, Math.min(95, Math.round(((clientX - rect.left) / rect.width) * 100)));
+    setSplitPct(pct);
+  }
 
   return (
     <div className="space-y-2.5">
-      <div className="relative overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+      <div
+        ref={frameRef}
+        onPointerDown={(e) => {
+          setDragging(true);
+          updateFromPointer(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (dragging) updateFromPointer(e.clientX);
+        }}
+        onPointerUp={() => setDragging(false)}
+        onPointerLeave={() => setDragging(false)}
+        className="relative aspect-video w-full cursor-ew-resize overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] select-none"
+      >
         {/* Base layer: After image */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={afterUrl}
           alt={afterLabel}
-          className="block max-h-80 w-full object-contain"
+          draggable={false}
+          className="absolute inset-0 h-full w-full object-contain"
         />
 
         {/* Overlay layer: Before image clipped at splitPct */}
@@ -37,7 +61,8 @@ export function BeforeAfterSlider({
           <img
             src={beforeUrl}
             alt={beforeLabel}
-            className="block h-full max-h-80 w-full object-contain"
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-contain"
           />
         </div>
 
@@ -48,10 +73,10 @@ export function BeforeAfterSlider({
           style={{ left: `${splitPct}%` }}
         />
 
-        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/85 px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
+        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
           {beforeLabel}
         </span>
-        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/85 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#34d399]">
+        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/90 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#34d399]">
           {afterLabel}
         </span>
       </div>

@@ -76,7 +76,7 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(
-      "Cannot reach the FastAPI backend. Start it with: .\\.venv\\Scripts\\uvicorn.exe backend.api:app --port 8000",
+      "Service temporarily unreachable. Please check your connection and try again.",
       0
     );
   }

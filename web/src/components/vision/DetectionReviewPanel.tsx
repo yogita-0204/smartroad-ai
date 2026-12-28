@@ -111,13 +111,15 @@ export function DetectionReviewPanel({
     [selected, draftCorrectedClass, draftNote, onSaveReview]
   );
 
-  // Keyboard shortcuts when not focused in form inputs AND no OS modifier (Ctrl/Cmd/Alt) held
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+
+  // Scoped safe keyboard review shortcuts (only C/R/U; never hijack Arrow scroll!)
   useEffect(() => {
     if (!selected || saving) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return;
       const k = e.key.toLowerCase();
       if (k === "c") {
         e.preventDefault();
@@ -128,23 +130,11 @@ export function DetectionReviewPanel({
       } else if (k === "u") {
         e.preventDefault();
         void handleSave("uncertain");
-      } else if (k === "j" || k === "arrowdown") {
-        const curIdx = predictions.findIndex((p) => p.id === selected?.id);
-        if (curIdx >= 0 && curIdx + 1 < predictions.length) {
-          e.preventDefault();
-          onSelectPrediction(predictions[curIdx + 1].id);
-        }
-      } else if (k === "k" || k === "arrowup") {
-        const curIdx = predictions.findIndex((p) => p.id === selected?.id);
-        if (curIdx > 0) {
-          e.preventDefault();
-          onSelectPrediction(predictions[curIdx - 1].id);
-        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, saving, predictions, onSelectPrediction, handleSave]);
+  }, [selected, saving, handleSave]);
 
   if (predictions.length === 0) {
     return (
@@ -192,10 +182,12 @@ export function DetectionReviewPanel({
                     disabled={bulkSaving}
                     onClick={async () => {
                       setBulkSaving(true);
+                      setBulkMessage(null);
                       try {
                         await onBulkReview("confirmed", {
                           predictionIds: selectedBatchIds,
                         });
+                        setBulkMessage(`Confirmed ${selectedBatchIds.length} detection(s).`);
                       } finally {
                         setBulkSaving(false);
                       }
@@ -211,8 +203,10 @@ export function DetectionReviewPanel({
                   disabled={bulkSaving}
                   onClick={async () => {
                     setBulkSaving(true);
+                    setBulkMessage(null);
                     try {
                       await onBulkReview("rejected", { maxConfidence: 0.25 });
+                      setBulkMessage("Rejected low-confidence detections (<= 25%).");
                     } finally {
                       setBulkSaving(false);
                     }
@@ -223,10 +217,13 @@ export function DetectionReviewPanel({
               </div>
             )}
           </div>
+          {bulkMessage && (
+            <div className="text-xs font-medium text-emerald-700 dark:text-[#34d399]" role="status">
+              {bulkMessage}
+            </div>
+          )}
           <p className="text-[11px] text-[var(--text-secondary)]">
-            Clear detections (&gt;=55%) are pre-ticked — untick any doubtful box or click Approve Selected. Shortcuts:{" "}
-            <span className="font-mono">C</span> Confirm, <span className="font-mono">R</span> Reject,{" "}
-            <span className="font-mono">U</span> Uncertain, <span className="font-mono">J/K</span> Navigate.
+            Clear detections are pre-selected — uncheck any uncertain area or click Approve Selected.
           </p>
         </CardHeader>
         <CardContent className="max-h-72 space-y-2 overflow-y-auto">

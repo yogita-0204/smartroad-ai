@@ -36,6 +36,8 @@ interface RolePortalMeta {
   dest: string;
 }
 
+const SHOW_DEMO_LOGIN = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN !== "false";
+
 const PORTALS: RolePortalMeta[] = [
   {
     role: "citizen",
@@ -404,14 +406,16 @@ export function LoginClient() {
                     : `Sign In to ${activeMeta.title.split(" ")[0]} Portal`}
                 </Button>
 
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => void handleQuickPortalLogin(activeMeta)}
-                >
-                  Quick Demo Login ({activeMeta.demoName})
-                </Button>
+                {SHOW_DEMO_LOGIN && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void handleQuickPortalLogin(activeMeta)}
+                  >
+                    Quick Demo Login ({activeMeta.demoName})
+                  </Button>
+                )}
               </div>
             </form>
           </CardContent>
@@ -439,10 +443,12 @@ export function LoginClient() {
                 </li>
               ))}
             </ul>
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-[11px] text-[var(--text-secondary)]">
-              Demo credentials for <strong className="text-[var(--text-primary)]">{activeMeta.demoName}</strong>:{" "}
-              <code className="text-[var(--accent-text)]">{activeMeta.demoContact}</code>
-            </div>
+            {SHOW_DEMO_LOGIN && (
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-[11px] text-[var(--text-secondary)]">
+                Demo account for <strong className="text-[var(--text-primary)]">{activeMeta.demoName}</strong>:{" "}
+                <code className="text-[var(--accent-text)]">{activeMeta.demoContact}</code>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

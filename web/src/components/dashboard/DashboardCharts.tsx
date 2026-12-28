@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import {
   Bar,
@@ -86,6 +87,7 @@ const PIPELINE_ROWS = [
 ];
 
 export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
+  const router = useRouter();
   const [distView, setDistView] = useState<"confirmed" | "raw">("confirmed");
 
   const hasDetections =
@@ -237,9 +239,22 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                         item.payload.shortDesc,
                       ]}
                     />
-                    <Bar dataKey="count" radius={[0, 6, 6, 0]} isAnimationActive={true}>
+                    <Bar
+                      dataKey="count"
+                      radius={[0, 6, 6, 0]}
+                      isAnimationActive={true}
+                      className="cursor-pointer"
+                      onClick={(entry) => {
+                        const cls = (entry as unknown as { class_name?: string })?.class_name;
+                        if (cls) router.push(`/inspections?damage_class=${cls}`);
+                      }}
+                    >
                       {chartData.map((entry) => (
-                        <Cell key={entry.class_name} fill={entry.color} />
+                        <Cell
+                          key={entry.class_name}
+                          fill={entry.color}
+                          className="cursor-pointer"
+                        />
                       ))}
                       <LabelList
                         dataKey="count"

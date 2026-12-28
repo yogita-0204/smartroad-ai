@@ -56,9 +56,9 @@ const QUICK_PROMPTS = [
       "How should longitudinal and transverse cracks be cleaned and prepared before applying crack sealant?",
   },
   {
-    label: "Local INR contractor rates (scope check)",
+    label: "India PMGSY rural road potholes",
     query:
-      "What is the exact municipal contractor rate in INR per square meter for pothole repair?",
+      "How does the NRRDA PMGSY rural roads manual specify cleaning, tack coat, and compaction for pothole patching?",
   },
 ];
 
@@ -539,7 +539,7 @@ export function MaintenanceAiClient() {
                     <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                     <div>
                       <p className="font-medium">No matching rule found in loaded manuals</p>
-                      <p className="mt-1 text-xs text-[#fde68a]/90">
+                      <p className="mt-1 text-xs text-amber-900 dark:text-[#fde68a]/90">
                         {activeItem.answer}
                       </p>
                     </div>

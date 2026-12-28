@@ -194,10 +194,6 @@ CREATE INDEX IF NOT EXISTS idx_vlm_inspection ON vlm_verifications(inspection_id
 CREATE INDEX IF NOT EXISTS idx_citizen_reports_insp ON citizen_reports(inspection_id);
 CREATE INDEX IF NOT EXISTS idx_work_orders_crew ON work_orders(crew_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_audit_log_insp ON ticket_audit_log(inspection_id, id);
-CREATE INDEX IF NOT EXISTS idx_inspections_spam_repair ON inspections(spam_status, repair_status);
-CREATE INDEX IF NOT EXISTS idx_inspections_spot_repair ON inspections(spot_key, repair_status);
-CREATE INDEX IF NOT EXISTS idx_inspections_sha ON inspections(media_sha256);
-CREATE INDEX IF NOT EXISTS idx_inspections_after_sha ON inspections(after_sha256);
 """
 
 _MIGRATION_COLUMNS: tuple[tuple[str, str, str], ...] = (
@@ -272,6 +268,10 @@ class InspectionStore:
                 }
                 if col not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_inspections_spam_repair ON inspections(spam_status, repair_status);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_inspections_spot_repair ON inspections(spot_key, repair_status);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_inspections_sha ON inspections(media_sha256);")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_inspections_after_sha ON inspections(after_sha256);")
             # Backfill spot_key for any pre-D-018 open/existing inspections missing a spot key
             rows_missing_key = conn.execute(
                 "SELECT id, corridor_id, chainage FROM inspections WHERE COALESCE(spot_key, '') = '' AND COALESCE(corridor_id, '') != ''"
@@ -2322,8 +2322,8 @@ class InspectionStore:
             )
             if spam_status == "spam_rejected":
                 conn.execute(
-                    "UPDATE work_orders SET status = 'cancelled', updated_at = ? WHERE inspection_id = ? AND status IN ('assigned', 'repair_submitted')",
-                    (now, inspection_id),
+                    "UPDATE work_orders SET status = 'cancelled' WHERE inspection_id = ? AND status IN ('crew_assigned', 'repair_submitted')",
+                    (inspection_id,),
                 )
             if spam_status == "spam_rejected" and prev_spam != "spam_rejected" and creator_id is not None:
                 conn.execute(

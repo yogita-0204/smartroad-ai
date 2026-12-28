@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getAuthMe, logoutUser } from "@/lib/api";
+import { getAuthMe, getHealth, logoutUser } from "@/lib/api";
 import { formatRoleLabel } from "@/lib/vision-helpers";
 import type { UserAccount } from "@/types/api";
 import { LoginClient } from "@/components/auth/LoginClient";
@@ -163,6 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
+  const [backendReady, setBackendReady] = useState<boolean | null>(null);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -180,7 +181,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (active) setAuthLoaded(true);
       }
     }
+    async function loadSysHealth() {
+      try {
+        const h = await getHealth();
+        if (active) setBackendReady(Boolean(h.status === "ok" && h.weights_ready));
+      } catch {
+        if (active) setBackendReady(false);
+      }
+    }
     void loadUser();
+    void loadSysHealth();
     const onAuthChanged = () => {
       void loadUser();
     };
@@ -189,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       active = false;
       window.removeEventListener("smartroad-auth-changed", onAuthChanged);
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -410,8 +420,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="fixed inset-0 bg-black/55 backdrop-blur-xs"
               onClick={() => setMobileOpen(false)}
             />
-            <aside className="relative z-10 w-64 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              <div className="flex justify-end p-2">
+            <aside className="relative z-10 flex w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              <div className="flex justify-end border-b border-[var(--border-subtle)] p-2">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -421,7 +431,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="-mt-10 h-full">{navContent}</div>
+              <div className="min-h-0 flex-1">{navContent}</div>
             </aside>
           </div>
         )}
@@ -463,8 +473,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     href="/system"
                     className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:inline-flex"
                   >
-                    <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                    Model &amp; Manuals
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        backendReady === true
+                          ? "bg-emerald-500"
+                          : backendReady === false
+                            ? "bg-amber-500"
+                            : "bg-zinc-400"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    System Status
                   </Link>
                 )}
               </div>

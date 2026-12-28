@@ -66,20 +66,20 @@ export function VideoTimeline({
                     }
                   }}
                 >
-                  <CartesianGrid stroke="#343944" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="timeLabel" stroke="#a1a1aa" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#a1a1aa" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                  <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="timeLabel" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="var(--text-muted)" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
                   <Tooltip
                     cursor={{ fill: "rgba(245, 158, 11, 0.08)" }}
                     contentStyle={{
-                      backgroundColor: "#101215",
-                      borderColor: "#3f4552",
+                      backgroundColor: "var(--bg-surface)",
+                      borderColor: "var(--border-strong)",
                       borderRadius: "8px",
-                      color: "#f4f4f5",
+                      color: "var(--text-primary)",
                       fontSize: "12px",
                     }}
-                    labelStyle={{ color: "#f4f4f5", fontWeight: 600 }}
-                    itemStyle={{ color: "#d4d4d8" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 600 }}
+                    itemStyle={{ color: "var(--text-secondary)" }}
                   />
                   <Bar
                     dataKey="count"

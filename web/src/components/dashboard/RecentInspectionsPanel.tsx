@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ImageIcon, Video } from "lucide-react";
+import { formatLocalTimestamp } from "@/lib/vision-helpers";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -62,7 +63,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                   <th className="py-2.5 pr-4 font-medium">Road / Priority</th>
                   <th className="py-2.5 pr-4 font-medium">AI Findings</th>
                   <th className="py-2.5 pr-4 font-medium">Review Progress</th>
-                  <th className="hidden py-2.5 pr-4 font-medium xl:table-cell">Recorded (UTC)</th>
+                  <th className="hidden py-2.5 pr-4 font-medium xl:table-cell">Recorded</th>
                   <th className="py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
@@ -175,7 +176,7 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                       </td>
 
                       <td className="hidden py-3.5 pr-4 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums xl:table-cell">
-                        {row.created_at.slice(0, 16).replace("T", " ")}
+                        {formatLocalTimestamp(row.created_at)}
                       </td>
 
                       <td className="py-3.5 text-right">
