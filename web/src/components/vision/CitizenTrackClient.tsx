@@ -95,10 +95,10 @@ export function CitizenTrackClient() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#f8fafc]">
-            Track Road Repair Status
+            Track Your Road Complaints
           </h1>
           <p className="mt-1 text-sm text-[#94a3b8]">
-            Follow citizen complaints from submission through crew dispatch and verified Before/After completion.
+            Follow only the complaints you submitted or supported — from crew dispatch to verified Before/After repair proof.
           </p>
         </div>
         <Link
@@ -121,8 +121,8 @@ export function CitizenTrackClient() {
         {/* Left: Searchable Public Tickets */}
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle className="text-sm">Public Corridor Tickets</CardTitle>
-            <CardDescription>Search by Ticket #ID, road corridor, or landmark.</CardDescription>
+            <CardTitle className="text-sm">Your Submitted Tickets</CardTitle>
+            <CardDescription>Search your complaints by Ticket #ID, road corridor, or landmark.</CardDescription>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

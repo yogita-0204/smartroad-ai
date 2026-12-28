@@ -610,7 +610,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         }
 
     @app.get("/dashboard/summary", response_model=DashboardSummaryOut)
-    def dashboard_summary() -> DashboardSummaryOut:
+    def dashboard_summary(request: Request) -> DashboardSummaryOut:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         agg = svc.store.get_dashboard_summary(recent_limit=8)
         meta, doc_list = _read_rag_stats(svc.rag_paths)
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -1356,12 +1357,14 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return MunicipalRateCardOut(**svc.store.get_rate_card())
 
     @app.put("/municipal/rate-card", response_model=MunicipalRateCardOut)
-    def update_municipal_rate_card(body: MunicipalRateCardIn) -> MunicipalRateCardOut:
+    def update_municipal_rate_card(body: MunicipalRateCardIn, request: Request) -> MunicipalRateCardOut:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         saved = svc.store.save_rate_card(body.model_dump())
         return MunicipalRateCardOut(**saved)
 
     @app.get("/inspections", response_model=list[InspectionSummaryOut])
     def list_inspections(
+        request: Request,
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
         media_type: str | None = Query(default=None, pattern="^(image|video)$"),
@@ -1374,6 +1377,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         date_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
         date_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     ) -> list[InspectionSummaryOut]:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         rows = svc.store.search_inspections(
             search=search,
             media_type=media_type,
@@ -1388,22 +1392,35 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return [InspectionSummaryOut(**r) for r in rows]
 
     @app.get("/inspections/{inspection_id}", response_model=InspectionDetailOut)
-    def get_inspection(inspection_id: int) -> InspectionDetailOut:
+    def get_inspection(inspection_id: int, request: Request) -> InspectionDetailOut:
+        _check_role_if_authenticated(request, ("municipal_officer", "field_crew"))
         return _build_detail(inspection_id)
 
     @app.get("/public/tickets")
     def list_public_tickets(
+        request: Request,
         search: str | None = Query(default=None, max_length=120),
         limit: int = Query(default=30, ge=1, le=100),
     ) -> list[dict]:
-        rows = svc.store.search_inspections(search=search, limit=limit)
+        user = _current_user(request)
+        actor_uid = user["id"] if (user and user["role"] == "citizen") else None
+        rows = svc.store.search_inspections(search=search, limit=limit, actor_user_id=actor_uid)
         return [
             r for r in rows
             if r.get("spam_status", "clean") != "spam_rejected"
         ]
 
     @app.get("/public/tickets/{inspection_id}", response_model=InspectionDetailOut)
-    def get_public_ticket(inspection_id: int) -> InspectionDetailOut:
+    def get_public_ticket(inspection_id: int, request: Request) -> InspectionDetailOut:
+        user = _current_user(request)
+        if user and user["role"] == "citizen":
+            if svc.store.get_inspection(inspection_id) is None:
+                raise HTTPException(status_code=404, detail="Ticket not found.")
+            if not svc.store.can_user_access_public_ticket(inspection_id, int(user["id"])):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Citizens can only view tickets they reported or upvoted.",
+                )
         return _build_detail(inspection_id)
 
     @app.post("/inspections/{inspection_id}/assign-crew", response_model=InspectionDetailOut)
@@ -1459,8 +1476,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         mine_only: bool = Query(default=False),
         limit: int = Query(default=100, ge=1, le=200),
     ) -> list[dict]:
-        user = _current_user(request)
-        crew_uid = user["id"] if (mine_only and user and user["role"] == "field_crew") else None
+        user = _check_role_if_authenticated(request, ("municipal_officer", "field_crew"))
+        crew_uid = user["id"] if (user and user["role"] == "field_crew") else None
         return svc.store.list_work_orders(crew_user_id=crew_uid, limit=limit)
 
     @app.post("/inspections/{inspection_id}/flag-spam")
@@ -1485,7 +1502,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     def update_inspection_note(
         inspection_id: int,
         body: InspectionNoteUpdateIn,
+        request: Request,
     ) -> dict:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         ok = svc.store.update_inspection_metadata(
             inspection_id=inspection_id,
             inspector_note=body.inspector_note,
@@ -1507,7 +1526,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     def bulk_update_inspection_reviews(
         inspection_id: int,
         body: BulkReviewUpdateIn,
+        request: Request,
     ) -> dict:
+        _check_role_if_authenticated(request, ("municipal_officer",))
         try:
             clean_status = validate_review_status(body.status)
         except ValueError as exc:

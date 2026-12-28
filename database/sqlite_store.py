@@ -1323,10 +1323,17 @@ class InspectionStore:
         date_to: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        actor_user_id: int | None = None,
     ) -> list[dict]:
         """Search and filter inspections with normalized #ID matching, escaped LIKE, and repair lifecycle."""
         where_clauses: list[str] = []
         params: list[object] = []
+
+        if actor_user_id is not None:
+            where_clauses.append(
+                "(i.created_by_user_id = ? OR EXISTS (SELECT 1 FROM citizen_reports cr WHERE cr.inspection_id = i.id AND cr.user_id = ?))"
+            )
+            params.extend([actor_user_id, actor_user_id])
 
         if media_type is not None:
             where_clauses.append("i.media_type = ?")
@@ -1860,6 +1867,26 @@ class InspectionStore:
             }
             for r in rows
         ]
+
+    def can_user_access_public_ticket(self, inspection_id: int, user_id: int) -> bool:
+        """Verify whether a citizen created or upvoted the given ticket."""
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM inspections i
+                WHERE i.id = ?
+                  AND (
+                    i.created_by_user_id = ?
+                    OR EXISTS (
+                        SELECT 1 FROM citizen_reports cr
+                        WHERE cr.inspection_id = i.id AND cr.user_id = ?
+                    )
+                  )
+                LIMIT 1
+                """,
+                (inspection_id, user_id, user_id),
+            ).fetchone()
+        return row is not None
 
     def append_audit_event(
         self,

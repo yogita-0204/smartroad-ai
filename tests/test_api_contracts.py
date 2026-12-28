@@ -805,12 +805,16 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert r_first.json()["inspection"]["citizen_report_count"] == 1
     assert r_first.json()["merged_into_existing_ticket"] is False
 
-    # Citizen cannot assign crew -> 403 Forbidden
+    # Citizen cannot assign crew, inspect municipal dashboard/inspections/work-orders -> 403 Forbidden
     forb = client.post(
         f"/inspections/{tid}/assign-crew",
         json={"crew_name": "Gang A", "depth_band": "deep"},
     )
     assert forb.status_code == 403
+    assert client.get("/dashboard/summary").status_code == 403
+    assert client.get("/inspections").status_code == 403
+    assert client.get("/work-orders").status_code == 403
+    assert any(r["id"] == tid for r in client.get("/public/tickets").json())
 
     # Second distinct citizen reports the same open spot -> merges without saving duplicate image
     client.post("/auth/login", json={"contact_id": "citizen@smartroad.local", "password": "citizen123"})
@@ -902,6 +906,13 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert reused.json()["reused_after_from_id"] == tid
     assert reused.json()["fraud_check"]["fraud_risk"] == "high"
 
+    # Citizen cannot view municipal ticket t2 in /public/tickets or /public/tickets/{t2}
+    client.post("/auth/login", json={"contact_id": "citizen@smartroad.local", "password": "citizen123"})
+    pub_ids = [r["id"] for r in client.get("/public/tickets").json()]
+    assert tid in pub_ids and t2 not in pub_ids
+    assert client.get(f"/public/tickets/{t2}").status_code == 403
+
     # Officer can also flag spam
+    client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
     sp = client.post(f"/inspections/{t2}/flag-spam", json={"spam_status": "spam_rejected", "reason": "Test spam"})
     assert sp.status_code == 200 and sp.json()["spam_status"] == "spam_rejected"

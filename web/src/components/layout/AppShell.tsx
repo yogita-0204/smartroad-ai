@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BookOpenCheck,
@@ -12,6 +12,8 @@ import {
   HardHat,
   ImageIcon,
   LayoutDashboard,
+  Lock,
+  LogOut,
   Megaphone,
   Menu,
   UserCheck,
@@ -19,8 +21,9 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getAuthMe } from "@/lib/api";
+import { getAuthMe, logoutUser } from "@/lib/api";
 import type { UserAccount } from "@/types/api";
+import { LoginClient } from "@/components/auth/LoginClient";
 import { Button } from "@/components/ui/button";
 
 interface NavItem {
@@ -30,11 +33,35 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const WORKSPACE_NAV: NavItem[] = [
+const CITIZEN_NAV: NavItem[] = [
+  {
+    href: "/report",
+    label: "Report Hazard",
+    hint: "Upload road photo",
+    icon: Megaphone,
+  },
+  {
+    href: "/track",
+    label: "My Complaints",
+    hint: "Track status & repair proof",
+    icon: Compass,
+  },
+];
+
+const CREW_NAV: NavItem[] = [
+  {
+    href: "/crew",
+    label: "Assigned Jobs",
+    hint: "Upload completed repair photos",
+    icon: HardHat,
+  },
+];
+
+const OFFICER_WORKSPACE_NAV: NavItem[] = [
   {
     href: "/",
     label: "Dashboard",
-    hint: "Summary & review queue",
+    hint: "Summary & priority queue",
     icon: LayoutDashboard,
   },
   {
@@ -42,24 +69,6 @@ const WORKSPACE_NAV: NavItem[] = [
     label: "Image Studio",
     hint: "Inspect road photos",
     icon: ImageIcon,
-  },
-  {
-    href: "/report",
-    label: "Report Hazard",
-    hint: "Quick citizen intake",
-    icon: Megaphone,
-  },
-  {
-    href: "/track",
-    label: "Track Repairs",
-    hint: "Citizen ticket status",
-    icon: Compass,
-  },
-  {
-    href: "/crew",
-    label: "Field Crew",
-    hint: "Assigned repair jobs",
-    icon: HardHat,
   },
   {
     href: "/inspect/video",
@@ -75,12 +84,18 @@ const WORKSPACE_NAV: NavItem[] = [
   },
 ];
 
-const ARCHIVE_NAV: NavItem[] = [
+const OFFICER_ARCHIVE_NAV: NavItem[] = [
   {
     href: "/inspections",
-    label: "Inspections",
+    label: "Inspections & Audit",
     hint: "History, filters & exports",
     icon: FolderKanban,
+  },
+  {
+    href: "/crew",
+    label: "Crew Monitor",
+    hint: "Work-order dispatch board",
+    icon: HardHat,
   },
   {
     href: "/system",
@@ -91,10 +106,10 @@ const ARCHIVE_NAV: NavItem[] = [
 ];
 
 const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
-  { match: "/", exact: true, title: "Road Inspection Dashboard" },
+  { match: "/", exact: true, title: "Municipal Road Operations" },
   { match: "/inspect/image", title: "Image Inspection Studio" },
-  { match: "/report", title: "Public Hazard Intake" },
-  { match: "/track", title: "Citizen Repair Tracker" },
+  { match: "/report", title: "Citizen Hazard Report" },
+  { match: "/track", title: "My Road Complaints" },
   { match: "/crew", title: "Field Crew Work Orders" },
   { match: "/login", title: "Role Access & Sign In" },
   { match: "/inspect/video", title: "Video Inspection Workspace" },
@@ -103,10 +118,30 @@ const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
   { match: "/system", title: "Model & Knowledge Base" },
 ];
 
+function isRouteAllowedForRole(pathname: string, role: string): boolean {
+  if (pathname.startsWith("/login")) return true;
+  if (role === "citizen") {
+    return pathname.startsWith("/report") || pathname.startsWith("/track");
+  }
+  if (role === "field_crew") {
+    return pathname.startsWith("/crew") || pathname.startsWith("/inspections/");
+  }
+  if (role === "municipal_officer") {
+    return !pathname.startsWith("/report");
+  }
+  return false;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
+  const [authLoaded, setAuthLoaded] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     let active = true;
@@ -115,20 +150,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const res = await getAuthMe();
         if (active) setActiveUser(res.user);
       } catch {
-        // non-blocking
+        if (active) setActiveUser(null);
+      } finally {
+        if (active) setAuthLoaded(true);
       }
     }
     void loadUser();
-    const onAuthChanged = () => void loadUser();
+    const onAuthChanged = () => {
+      void loadUser();
+    };
     window.addEventListener("smartroad-auth-changed", onAuthChanged);
     return () => {
       active = false;
       window.removeEventListener("smartroad-auth-changed", onAuthChanged);
     };
-  }, [pathname]);
-
-  useEffect(() => {
-    setMobileOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -140,10 +175,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
 
+  async function handleSignOut() {
+    await logoutUser();
+    setActiveUser(null);
+    window.dispatchEvent(new Event("smartroad-auth-changed"));
+    router.push("/login");
+  }
+
   const currentPageTitle =
     PAGE_TITLES.find((item) =>
       item.exact ? pathname === item.match : pathname.startsWith(item.match)
-    )?.title ?? "Road Inspection Console";
+    )?.title ?? "SmartRoad AI";
 
   const renderNavGroup = (items: NavItem[]) =>
     items.map((item) => {
@@ -178,10 +220,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     });
 
+  // Unauthenticated state or /login route: show clean Role Gateway without leaking internal sidebar or municipal tables
+  if (!authLoaded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080d16] text-xs text-[#94a3b8]">
+        Loading SmartRoad AI workspace...
+      </div>
+    );
+  }
+
+  if (!activeUser || pathname.startsWith("/login")) {
+    return (
+      <div className="min-h-screen bg-[#080d16] text-[#f1f5f9]">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#1e2d44] bg-[#080d16]/90 px-4 backdrop-blur sm:px-8">
+          <Link href="/login" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#38bdf8]/30 bg-[#38bdf8]/10 text-[#38bdf8]">
+              <Activity className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-semibold text-[#f8fafc]">SmartRoad AI</span>
+          </Link>
+          <span className="text-xs text-[#94a3b8]">Role-Based Road Operations Portal</span>
+        </header>
+        <main className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-8">
+          <LoginClient />
+        </main>
+      </div>
+    );
+  }
+
+  const role = activeUser.role;
+  const routeAllowed = isRouteAllowedForRole(pathname, role);
+
   const navContent = (
     <div className="flex h-full flex-col justify-between px-4 py-5">
       <div className="space-y-7">
-        <Link href="/" className="flex items-center gap-3 px-2">
+        <Link
+          href={role === "citizen" ? "/report" : role === "field_crew" ? "/crew" : "/"}
+          className="flex items-center gap-3 px-2"
+        >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#38bdf8]/30 bg-[#38bdf8]/10 text-[#38bdf8]">
             <Activity className="h-4 w-4" aria-hidden="true" />
           </div>
@@ -190,33 +266,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               SmartRoad AI
             </div>
             <div className="text-[11px] text-[#94a3b8]">
-              Road Maintenance Ops
+              {role === "citizen"
+                ? "Citizen Portal"
+                : role === "field_crew"
+                ? "Field Crew Portal"
+                : "Municipal PWD Ops"}
             </div>
           </div>
         </Link>
 
         <nav aria-label="Primary navigation" className="space-y-6">
-          <div className="space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
-              Workflows
+          {role === "citizen" && (
+            <div className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                Citizen Services
+              </div>
+              {renderNavGroup(CITIZEN_NAV)}
             </div>
-            {renderNavGroup(WORKSPACE_NAV)}
-          </div>
+          )}
 
-          <div className="space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
-              Records & Setup
+          {role === "field_crew" && (
+            <div className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                Field Operations
+              </div>
+              {renderNavGroup(CREW_NAV)}
             </div>
-            {renderNavGroup(ARCHIVE_NAV)}
-          </div>
+          )}
+
+          {role === "municipal_officer" && (
+            <>
+              <div className="space-y-1">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                  Municipal Workflows
+                </div>
+                {renderNavGroup(OFFICER_WORKSPACE_NAV)}
+              </div>
+              <div className="space-y-1">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#64748b]">
+                  Records &amp; Dispatch
+                </div>
+                {renderNavGroup(OFFICER_ARCHIVE_NAV)}
+              </div>
+            </>
+          )}
         </nav>
       </div>
 
-      <div className="border-t border-[#1e2d44] px-2 pt-4 text-[11px] leading-relaxed text-[#64748b]">
-        Human-verified decision support. AI flags candidate defects for engineer confirmation.
+      <div className="space-y-3 border-t border-[#1e2d44] px-2 pt-4">
+        <div className="text-[11px] leading-relaxed text-[#64748b]">
+          {role === "citizen"
+            ? "Privacy-protected hazard reporting & repair tracking."
+            : role === "field_crew"
+            ? "Assigned gang tasks & proof verification."
+            : "Human-verified municipal decision support."}
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleSignOut()}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#1e2d44] bg-[#080d16] px-3 py-2 text-xs font-medium text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          Sign Out / Switch Role
+        </button>
       </div>
     </div>
   );
+
+  const fallbackHref = role === "citizen" ? "/report" : role === "field_crew" ? "/crew" : "/";
+  const fallbackLabel =
+    role === "citizen"
+      ? "Go to Report Hazard"
+      : role === "field_crew"
+      ? "Go to Assigned Jobs"
+      : "Go to Municipal Dashboard";
 
   return (
     <div className="min-h-screen bg-[#080d16] text-[#f1f5f9]">
@@ -277,22 +400,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="inline-flex items-center gap-1.5 rounded-md border border-[#1e2d44] bg-[#0b121e] px-2.5 py-1 text-xs text-[#cbd5e1] transition-colors hover:border-[#38bdf8] hover:text-[#f8fafc]"
             >
               <UserCheck className="h-3.5 w-3.5 text-[#38bdf8]" aria-hidden="true" />
-              <span className="max-w-[140px] truncate">
-                {activeUser ? `${activeUser.full_name} (${activeUser.role})` : "Sign In / Role"}
+              <span className="max-w-[160px] truncate">
+                {activeUser.full_name} ({activeUser.role})
               </span>
             </Link>
-            <Link
-              href="/system"
-              className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:bg-[#162234] hover:text-[#f1f5f9] sm:inline-flex"
-            >
-              <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden="true" />
-              Model &amp; Manuals Ready
-            </Link>
+            {role === "municipal_officer" && (
+              <Link
+                href="/system"
+                className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#94a3b8] transition-colors hover:bg-[#162234] hover:text-[#f1f5f9] sm:inline-flex"
+              >
+                <span className="h-2 w-2 rounded-full bg-[#10b981]" aria-hidden="true" />
+                Model &amp; Manuals Ready
+              </Link>
+            )}
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8 lg:py-8">
-          {children}
+          {routeAllowed ? (
+            children
+          ) : (
+            <div className="mx-auto max-w-lg rounded-xl border border-[#1e2d44] bg-[#0f1724] p-6 text-center space-y-4">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fbbf24]">
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h1 className="text-lg font-semibold text-[#f8fafc]">
+                Portal Restricted for {activeUser.role}
+              </h1>
+              <p className="text-xs leading-relaxed text-[#94a3b8]">
+                You are signed in as <strong>{activeUser.full_name}</strong> ({activeUser.role}). Only features and records meant for your role are shown here.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <Link
+                  href={fallbackHref}
+                  className="inline-flex items-center rounded-md bg-[#38bdf8] px-4 py-2 text-xs font-medium text-[#080d16] hover:bg-[#7dd3fc]"
+                >
+                  {fallbackLabel}
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center rounded-md border border-[#1e2d44] bg-[#080d16] px-4 py-2 text-xs font-medium text-[#cbd5e1] hover:border-[#38bdf8]"
+                >
+                  Switch Role / Account
+                </Link>
+              </div>
+            </div>
+          )}
         </main>
       </div>
     </div>
