@@ -176,10 +176,10 @@ export function MaintenanceAiClient() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Maintenance Assistant
+            Road Repair Guide
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-            Ask repair procedure questions grounded in {manualCount} loaded road maintenance manuals (FHWA — Federal Highway Administration — India NRRDA/PMGSY rural roads handbook, plus any local SOPs). Every answer links to exact PDF pages, and declines if not covered.
+            Ask pavement repair and maintenance questions grounded in {manualCount} loaded highway &amp; rural road engineering handbooks. Every answer cites exact manual pages.
           </p>
         </div>
 
@@ -216,11 +216,10 @@ export function MaintenanceAiClient() {
             />
             <div>
               <p className="font-semibold text-[var(--text-primary)]">
-                Assistant is not fully ready yet
+                Repair guide is currently unavailable
               </p>
               <p className="mt-1">
-                Both the local manual search index and backend Gemini API key in{" "}
-                <span className="font-mono">.env</span> must be configured.
+                Both the handbook document index and assistant API credentials must be active.
               </p>
             </div>
           </CardContent>

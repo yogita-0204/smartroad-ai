@@ -40,12 +40,12 @@ const PORTALS: RolePortalMeta[] = [
   {
     role: "citizen",
     title: "Citizen Complaint Portal",
-    subtitle: "Report road potholes & track your repair progress",
+    subtitle: "Report potholes and track repair progress",
     icon: Megaphone,
     features: [
-      "Upload road photo with automatic privacy blur",
-      "Auto-merge duplicate complaints onto existing spot tickets",
-      "Track only your submitted complaints & Before/After proof",
+      "Upload a road photo with automatic face & plate privacy blur",
+      "Combine nearby reports for the same street spot automatically",
+      "Follow your ticket status and see before-and-after repair photos",
     ],
     demoName: "Asha Citizen",
     demoContact: "citizen@smartroad.local",
@@ -54,13 +54,13 @@ const PORTALS: RolePortalMeta[] = [
   },
   {
     role: "municipal_officer",
-    title: "Municipal Party Portal (PWD)",
-    subtitle: "Command dashboard, AI verification, RAG manuals & audits",
+    title: "Municipal Engineer Portal",
+    subtitle: "Manage road inspections, crew schedules & repair plans",
     icon: Building2,
     features: [
-      "Review AI pothole detections & priority citizen queues",
-      "Generate FHWA manual repair briefs & SoR budgets",
-      "Assign field crews & audit Before/After fraud match scores",
+      "Review reported potholes, road cracks & priority streets",
+      "Look up approved maintenance standards & plan repair budgets",
+      "Assign repair gangs and approve finished work photos",
     ],
     demoName: "Meera Officer (PWD)",
     demoContact: "officer@smartroad.local",
@@ -69,13 +69,13 @@ const PORTALS: RolePortalMeta[] = [
   },
   {
     role: "field_crew",
-    title: "Field Repair Crew Portal",
-    subtitle: "View assigned road jobs & upload completion proof",
+    title: "Field Crew Portal",
+    subtitle: "View assigned road jobs & upload completion photos",
     icon: HardHat,
     features: [
-      "See only road repairs assigned to your gang",
-      "Check depth band & safety materials before dispatching",
-      "Upload After-Repair road photo for anti-fraud verification",
+      "See road repair jobs assigned to your crew",
+      "Check road depth, materials & safety notes before heading out",
+      "Upload finished repair photos from the site for sign-off",
     ],
     demoName: "Suresh Gang-B Crew",
     demoContact: "crew@smartroad.local",
@@ -186,10 +186,10 @@ export function LoginClient() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Choose Your Operations Role
+            Sign In to Your Portal
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Strict workspace isolation: Citizens only report &amp; track spots, Officers run audits &amp; manuals, Field Crews submit completed repairs.
+            Select your account type to report road damage, coordinate municipal repairs, or upload completed fieldwork.
           </p>
         </div>
       </div>

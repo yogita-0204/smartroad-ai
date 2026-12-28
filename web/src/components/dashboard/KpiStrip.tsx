@@ -6,8 +6,8 @@ export function KpiStrip({ summary }: { summary: DashboardSummary }) {
   const { review_status_counts: rev, human_agreement: agr } = summary;
   const fieldPrecPct =
     agr?.field_precision_rate !== null && agr?.field_precision_rate !== undefined
-      ? `${(agr.field_precision_rate * 100).toFixed(0)}% AI accuracy on reviewed boxes`
-      : "No decisive inspector reviews yet";
+      ? `${(agr.field_precision_rate * 100).toFixed(0)}% match with field inspections`
+      : "Awaiting inspector reviews";
 
   return (
     <section
@@ -31,14 +31,14 @@ export function KpiStrip({ summary }: { summary: DashboardSummary }) {
       <div className="p-6">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[var(--text-secondary)]">
-            Awaiting Human Review
+            Pending Review
           </span>
           {rev.pending > 0 && (
             <Link
               href="/inspections?review_status=pending"
               className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-[var(--accent-text)] hover:underline"
             >
-              Review queue
+              Open tickets
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           )}
@@ -46,11 +46,11 @@ export function KpiStrip({ summary }: { summary: DashboardSummary }) {
         <div className="mt-2 font-mono text-3xl font-semibold tracking-tight text-[var(--accent-text)] tabular-nums">
           {rev.pending.toLocaleString()}
           <span className="ml-2 text-sm font-normal text-[var(--text-muted)]">
-            / {summary.total_detections.toLocaleString()} AI boxes
+            / {summary.total_detections.toLocaleString()} flagged
           </span>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-          Candidate detections flagged by AI that still need an inspector to Confirm or Reject.
+          Reported road issues waiting for staff verification before dispatch.
         </p>
       </div>
 

@@ -99,9 +99,9 @@ export function CitizenReportClient() {
     <div className="mx-auto max-w-4xl space-y-6">
       <RoadCorridorHero
         variant="compact"
-        badgeText="Citizen Road Safety Intake"
+        badgeText="Citizen Road Service"
         headline="Report a Road Hazard"
-        subline="Snap a pothole photo. SmartRoad AI scans the asphalt, blurs pedestrians above the horizon, and clusters duplicate ward reports automatically."
+        subline="Snap a road photo with location details. License plates and faces are automatically blurred before your report is saved."
       />
 
       {errorMsg && (

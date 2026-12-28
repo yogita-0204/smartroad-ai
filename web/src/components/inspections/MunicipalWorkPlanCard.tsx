@@ -827,10 +827,10 @@ export function MunicipalWorkPlanCard({
                   <div className="flex items-center gap-2">
                     <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
-                      <strong>Anti-Fraud Location Match:</strong>{" "}
+                      <strong>Site Location Match:</strong>{" "}
                       {detail.inspection.after_scene_match !== null &&
                       detail.inspection.after_scene_match !== undefined
-                        ? `${(detail.inspection.after_scene_match * 100).toFixed(0)}% peripheral background match`
+                        ? `${(detail.inspection.after_scene_match * 100).toFixed(0)}% background match`
                         : "Checked"}
                       {detail.reused_after_from_id
                         ? ` · DUPLICATE PHOTO DETECTED (same file already used on Ticket #${detail.reused_after_from_id})`
@@ -858,7 +858,7 @@ export function MunicipalWorkPlanCard({
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-medium text-[var(--accent-text)]">
-                      Before Repair ({detail.inspection.prediction_count ?? 0} AI detections logged)
+                      Before Repair ({detail.inspection.prediction_count ?? 0} flagged areas)
                     </div>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img

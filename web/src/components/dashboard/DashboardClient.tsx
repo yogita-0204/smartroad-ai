@@ -26,7 +26,7 @@ const QUICK_WORKFLOWS = [
     title: "Inspect Road Photo",
     description:
       "Upload road photos to detect potholes and cracks, verify boxes, and save crew notes.",
-    action: "Open Image Studio",
+    action: "Open Photo Inspection",
     icon: ImageIcon,
     accent: "text-[var(--accent-text)] bg-[#f59e0b]/12 border-[#f59e0b]/30",
   },
@@ -35,7 +35,7 @@ const QUICK_WORKFLOWS = [
     title: "Analyze Survey Video",
     description:
       "Scan dashcam footage frame-by-frame, group repeated potholes into tracks, and review keyframes.",
-    action: "Open Video Workspace",
+    action: "Open Survey Video",
     icon: Video,
     accent: "text-emerald-700 dark:text-[#34d399] bg-[#10b981]/12 border-[#10b981]/30",
   },
@@ -43,8 +43,8 @@ const QUICK_WORKFLOWS = [
     href: "/guidance",
     title: "Ask Repair Manuals",
     description:
-      "Query loaded FHWA asphalt and concrete repair standards with exact page-number citations.",
-    action: "Ask Maintenance AI",
+      "Search loaded highway asphalt and concrete maintenance manuals with exact page citations.",
+    action: "Open Repair Guide",
     icon: BookOpenCheck,
     accent: "text-orange-700 dark:text-[#fb923c] bg-[#f97316]/12 border-[#f97316]/30",
   },
@@ -76,19 +76,19 @@ export function DashboardClient() {
     <div className="space-y-8">
       <RoadCorridorHero
         variant="compact"
-        badgeText="Municipal PWD Command"
-        headline="Road Inspection Operations"
-        subline="Scan highway corridors, confirm AI-flagged potholes and cracks, assign gangs, and audit completed lane repairs."
+        badgeText="Municipal Road Operations"
+        headline="Road Maintenance Overview"
+        subline="Review reported road hazards, assign repair crews, and confirm completed roadwork across your city."
       />
 
       {/* Action Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Inspection Workflows &amp; Survey Pulse
+            Operations &amp; Priority Actions
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Launch an inspection or filter pending detections below.
+            Start a road inspection or filter tickets waiting for verification below.
           </p>
         </div>
         <Button

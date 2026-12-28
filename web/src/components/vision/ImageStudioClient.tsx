@@ -298,7 +298,7 @@ export function ImageStudioClient() {
       setDetail(refreshed);
       const updatedList = await listInspections("image", 30);
       setHistory(updatedList);
-      setNoteStatus("Inspection note saved to SQLite.");
+      setNoteStatus("Inspection notes saved.");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to save inspection note."
@@ -353,19 +353,18 @@ export function ImageStudioClient() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Image Inspection Studio
+            Road Photo Inspection
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Run calibrated ONNX/PyTorch road detection, audit false positives/negatives, and verify in SQLite
+            Upload road photos to flag potholes and cracks, confirm affected areas, and save crew records
           </p>
         </div>
         {health && (
           <div className="flex flex-wrap items-center gap-2">
-            {health.onnx_ready && <Badge variant="info">ONNX FP32 2.6x CPU</Badge>}
             <Badge variant={weightsReady ? "success" : "warning"}>
               {weightsReady
-                ? "YOLO11n Ready"
-                : "AI Detection Unavailable — models/best.pt missing"}
+                ? "Scanner Ready"
+                : "Detection Unavailable — model weights missing"}
             </Badge>
           </div>
         )}
@@ -525,7 +524,7 @@ export function ImageStudioClient() {
                     htmlFor="image-conf-threshold"
                     className="text-xs font-medium text-[var(--text-secondary)]"
                   >
-                    Confidence threshold:{" "}
+                    Detection sensitivity:{" "}
                     <span className="font-mono text-[var(--accent-text)] tabular-nums">
                       {confThreshold.toFixed(2)}
                     </span>
@@ -553,7 +552,7 @@ export function ImageStudioClient() {
                       className="accent-[#fbbf24]"
                     />
                     <span>
-                      Dense Pothole &amp; Small-Crack Scan (Road-ROI 2-Tile w/ Duplicate Suppression — catches small &amp; dense potholes)
+                      Detailed Scan (best for small &amp; clustered potholes)
                     </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-2">
@@ -590,10 +589,10 @@ export function ImageStudioClient() {
                     <Upload className="h-4 w-4" aria-hidden="true" />
                   )}
                   {runningDetect
-                    ? batchProgress || "Running Road AI..."
+                    ? batchProgress || "Scanning Road Photo..."
                     : selectedFiles.length > 1
-                      ? `Run Batch Detection (${selectedFiles.length} photos)`
-                      : "Run Image Detection"}
+                      ? `Scan Batch (${selectedFiles.length} photos)`
+                      : "Scan Road Photo"}
                 </Button>
                 {batchResults.length > 1 && (
                   <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -842,11 +841,11 @@ export function ImageStudioClient() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-                    Opt-In Multimodal AI Second Opinion & Playbook
+                    Surface Second Opinion &amp; Repair Plan
                   </CardTitle>
                 </div>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  Clicking Second Opinion sends this image to your configured Gemini API key (advisory cues only). Playbook synthesizes FHWA manuals for confirmed defects.
+                  Get an automated surface condition review and build a step-by-step repair plan from loaded highway manuals.
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -863,7 +862,7 @@ export function ImageStudioClient() {
                     ) : (
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    {runningVlm ? "Analyzing with Gemini Vision..." : "Run AI Visual Second Opinion"}
+                    {runningVlm ? "Reviewing Surface..." : "Get Surface Second Opinion"}
                   </Button>
                   <Button
                     type="button"
@@ -882,7 +881,7 @@ export function ImageStudioClient() {
                     href={`/guidance?inspectionId=${detail.inspection.id}`}
                     className="text-xs text-[var(--accent-text)] hover:underline"
                   >
-                    Open in Maintenance AI -&gt;
+                    Open in Repair Guide -&gt;
                   </Link>
                 </div>
 

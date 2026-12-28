@@ -157,11 +157,10 @@ export function SystemInfoClient() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Model & Knowledge Base Information
+            System Diagnostics &amp; Manual Library
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Verified architecture, RDD2022 dataset provenance, and approved RAG
-            document inventory
+            Inspection engine diagnostics, service health, and indexed road maintenance handbooks
           </p>
         </div>
         <a
@@ -169,7 +168,7 @@ export function SystemInfoClient() {
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
         >
           <Download className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
-          Export YOLO Active-Learning Zip
+          Export Verified Dataset Zip
         </a>
       </div>
 

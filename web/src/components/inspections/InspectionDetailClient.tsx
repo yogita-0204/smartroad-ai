@@ -693,21 +693,20 @@ export function InspectionDetailClient({
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle>
-                    Linked RAG Maintenance Guidance ({detail.guidance_history.length})
+                    Linked Repair Recommendations ({detail.guidance_history.length})
                   </CardTitle>
                   <Link
                     href={`/guidance?inspectionId=${detail.inspection.id}`}
                     className="text-xs text-[var(--accent-text)] hover:underline"
                   >
-                    Open in Maintenance AI -&gt;
+                    Open in Repair Guide -&gt;
                   </Link>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
                 {detail.guidance_history.length === 0 ? (
                   <p className="text-xs text-[var(--text-secondary)]">
-                    No maintenance queries linked to this inspection yet. Click
-                    Generate Playbook above or visit Maintenance AI.
+                    No repair recommendations saved for this ticket yet. Generate a playbook above or open the Repair Guide.
                   </p>
                 ) : (
                   detail.guidance_history.map((g) => (

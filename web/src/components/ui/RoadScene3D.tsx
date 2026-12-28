@@ -37,12 +37,12 @@ interface DefectSpec {
 }
 
 const DEFECT_SPECS: DefectSpec[] = [
-  { id: "d1", kind: "D40", label: "D40 Pothole", conf: "84%", laneX: -1.65, width: 1.55, length: 1.55, zStart: -14 },
-  { id: "d2", kind: "D20", label: "D20 Alligator", conf: "82%", laneX: 1.45, width: 2.1, length: 2.35, zStart: -30 },
-  { id: "d3", kind: "D40", label: "D40 Pothole", conf: "79%", laneX: 0.95, width: 1.4, length: 1.4, zStart: -46 },
-  { id: "d4", kind: "D10", label: "D10 Transverse", conf: "76%", laneX: -1.15, width: 2.65, length: 1.05, zStart: -62 },
-  { id: "d5", kind: "D20", label: "D20 Alligator", conf: "86%", laneX: -1.55, width: 1.95, length: 2.15, zStart: -78 },
-  { id: "d6", kind: "D40", label: "D40 Pothole", conf: "81%", laneX: 1.65, width: 1.45, length: 1.45, zStart: -94 },
+  { id: "d1", kind: "D40", label: "Pothole", conf: "", laneX: -1.65, width: 1.55, length: 1.55, zStart: -14 },
+  { id: "d2", kind: "D20", label: "Alligator Crack", conf: "", laneX: 1.45, width: 2.1, length: 2.35, zStart: -30 },
+  { id: "d3", kind: "D40", label: "Pothole", conf: "", laneX: 0.95, width: 1.4, length: 1.4, zStart: -46 },
+  { id: "d4", kind: "D10", label: "Surface Crack", conf: "", laneX: -1.15, width: 2.65, length: 1.05, zStart: -62 },
+  { id: "d5", kind: "D20", label: "Alligator Crack", conf: "", laneX: -1.55, width: 1.95, length: 2.15, zStart: -78 },
+  { id: "d6", kind: "D40", label: "Pothole", conf: "", laneX: 1.65, width: 1.45, length: 1.45, zStart: -94 },
 ];
 
 const WRAP_DISTANCE = 96;
@@ -850,9 +850,7 @@ export function RoadScene3D({
             : "#f59e0b";
         boxEl.style.borderColor = accentColor;
         tagEl.style.backgroundColor = accentColor;
-        tagEl.textContent = c.isSealed
-          ? "Patched · Audited"
-          : `${spec.label} · ${spec.conf}`;
+        tagEl.textContent = c.isSealed ? "Repaired" : spec.label;
       }
 
       for (let idx = 0; idx < DEFECT_SPECS.length; idx++) {
@@ -907,7 +905,7 @@ export function RoadScene3D({
     >
       <div ref={canvasHostRef} className="absolute inset-0" />
 
-      {/* Projected 3D->2D Live Lock-On Bounding Reticles */}
+      {/* Subtle Reticle Tag */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         {DEFECT_SPECS.map((spec, idx) => (
           <div
@@ -922,26 +920,12 @@ export function RoadScene3D({
               ref={(el) => {
                 tagRefs.current[idx] = el;
               }}
-              className="absolute -top-4.5 left-0 whitespace-nowrap rounded-xs px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#0c0d0f] shadow-xs"
+              className="absolute -top-4.5 left-0 whitespace-nowrap rounded-xs px-1.5 py-0.5 text-[10px] font-semibold text-[#0c0d0f] shadow-xs"
             >
-              {spec.label} · {spec.conf}
+              {spec.label}
             </span>
           </div>
         ))}
-      </div>
-
-      {/* HUD Status Corners */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-md border border-black/15 bg-white/85 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-900 backdrop-blur-xs dark:border-white/15 dark:bg-black/70 dark:text-[#fbbf24]">
-        <span
-          className={`h-1.5 w-1.5 rounded-full ${
-            mode === "repair" ? "bg-emerald-500 animate-pulse" : "bg-[#f59e0b] animate-pulse"
-          }`}
-        />
-        {mode === "repair" ? "3D HMA CREW PATCHING" : "LIVE 3D LIDAR PATROL"}
-      </div>
-
-      <div className="pointer-events-none absolute bottom-2.5 right-2.5 rounded-md border border-black/15 bg-white/80 px-2 py-0.5 font-mono text-[9px] text-slate-700 backdrop-blur-xs dark:border-white/15 dark:bg-black/70 dark:text-zinc-300">
-        Move cursor to steer camera
       </div>
     </div>
   );

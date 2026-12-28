@@ -86,26 +86,26 @@ const CREW_NAV: NavItem[] = [
 const OFFICER_WORKSPACE_NAV: NavItem[] = [
   {
     href: "/",
-    label: "Dashboard",
-    hint: "Summary & priority queue",
+    label: "Overview",
+    hint: "Operations & priority streets",
     icon: LayoutDashboard,
   },
   {
     href: "/inspect/image",
-    label: "Image Studio",
-    hint: "Inspect road photos",
+    label: "Photo Inspection",
+    hint: "Check uploaded road photos",
     icon: ImageIcon,
   },
   {
     href: "/inspect/video",
-    label: "Video Workspace",
-    hint: "Scan dashcam clips",
+    label: "Survey Video",
+    hint: "Scan dashcam footage",
     icon: Video,
   },
   {
     href: "/guidance",
-    label: "Maintenance AI",
-    hint: "FHWA manual Q&A",
+    label: "Repair Guide",
+    hint: "Road maintenance manuals",
     icon: BookOpenCheck,
   },
 ];
@@ -113,35 +113,35 @@ const OFFICER_WORKSPACE_NAV: NavItem[] = [
 const OFFICER_ARCHIVE_NAV: NavItem[] = [
   {
     href: "/inspections",
-    label: "Inspections & Audit",
-    hint: "History, filters & exports",
+    label: "Repair Tickets",
+    hint: "History, filters & reports",
     icon: FolderKanban,
   },
   {
     href: "/crew",
-    label: "Crew Monitor",
-    hint: "Work-order dispatch board",
+    label: "Crew Dispatch",
+    hint: "Assigned field work orders",
     icon: HardHat,
   },
   {
     href: "/system",
-    label: "Model & KB",
-    hint: "Calibration, manuals & SOPs",
+    label: "System & Library",
+    hint: "Service health & manuals",
     icon: Cpu,
   },
 ];
 
 const PAGE_TITLES: Array<{ match: string; exact?: boolean; title: string }> = [
   { match: "/", exact: true, title: "Municipal Road Operations" },
-  { match: "/inspect/image", title: "Image Inspection Studio" },
+  { match: "/inspect/image", title: "Road Photo Inspection" },
   { match: "/report", title: "Citizen Hazard Report" },
   { match: "/track", title: "My Road Complaints" },
   { match: "/crew", title: "Field Crew Work Orders" },
-  { match: "/login", title: "Role Access & Sign In" },
-  { match: "/inspect/video", title: "Video Inspection Workspace" },
-  { match: "/guidance", title: "Maintenance AI & Manuals" },
-  { match: "/inspections", title: "Inspection Archive & Reports" },
-  { match: "/system", title: "Model & Knowledge Base" },
+  { match: "/login", title: "Sign In" },
+  { match: "/inspect/video", title: "Road Video Inspection" },
+  { match: "/guidance", title: "Road Repair Guide" },
+  { match: "/inspections", title: "Repair Tickets & Reports" },
+  { match: "/system", title: "System & Manual Library" },
 ];
 
 function isRouteAllowedForRole(pathname: string, role: string): boolean {
@@ -283,7 +283,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
               <div className="flex items-center gap-3">
                 <span className="hidden text-xs text-[var(--text-secondary)] sm:inline">
-                  Road Inspection &amp; Repair Command
+                  Road Maintenance &amp; Citizen Service
                 </span>
                 <ThemeToggle />
               </div>

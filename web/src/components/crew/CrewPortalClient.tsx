@@ -132,7 +132,7 @@ export function CrewPortalClient() {
               {lastResult.fraud_check?.fraud_risk === "high" ? (
                 <>
                   <ShieldAlert className="h-4 w-4 text-red-600 dark:text-[#f87171]" aria-hidden="true" />
-                  Submitted — Flagged for Municipal Anti-Fraud Audit
+                  Submitted — Location Check Needed
                 </>
               ) : (
                 <>
@@ -186,7 +186,7 @@ export function CrewPortalClient() {
               href="/inspections"
               className="inline-flex items-center rounded-md bg-[#f59e0b] px-3.5 py-2 font-medium text-[#0c0d0f]"
             >
-              Browse Municipal Queue
+              Browse Open Tickets
             </Link>
           </CardContent>
         </Card>
@@ -247,7 +247,7 @@ export function CrewPortalClient() {
 
                   {wo.reused_after_from_id && (
                     <div className="rounded border border-[#ef4444]/40 bg-[#ef4444]/10 p-2 text-red-600 dark:text-[#f87171]">
-                      Anti-Fraud Alert: Duplicate photo already linked to Ticket #{wo.reused_after_from_id}
+                      Duplicate Photo Warning: This photo was already uploaded on Ticket #{wo.reused_after_from_id}
                     </div>
                   )}
 

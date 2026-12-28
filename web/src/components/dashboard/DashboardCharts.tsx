@@ -278,7 +278,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
         <CardHeader>
           <CardTitle>Verification Progress</CardTitle>
           <CardDescription className="mt-1">
-            Shows how many AI-predicted boxes have been checked by a human inspector vs still waiting in queue. Click any row to filter inspections.
+            Detected road issues checked by municipal staff vs waiting for review. Click any bar to filter tickets.
           </CardDescription>
         </CardHeader>
 
@@ -292,7 +292,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                 No detections to review yet
               </p>
               <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
-                Once AI scans an image or video, verification progress appears here.
+                Once road photos or videos are scanned, verification counts appear here.
               </p>
             </div>
           ) : (
@@ -300,9 +300,9 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
               {/* Proportional Stacked Bar */}
               <div>
                 <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span>Total AI boxes tracked</span>
+                  <span>Total flagged areas</span>
                   <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                    {reviewTotal.toLocaleString()} boxes
+                    {reviewTotal.toLocaleString()} items
                   </span>
                 </div>
                 <div

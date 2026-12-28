@@ -299,18 +299,17 @@ export function VideoWorkspaceClient() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Video Inspection Workspace
+            Road Video Inspection
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Incremental OpenCV frame sampling, timestamped detections, and
-            heuristic event review
+            Scan road dashcam footage frame-by-frame to review damage along a corridor
           </p>
         </div>
         {health && (
           <Badge variant={weightsReady ? "success" : "warning"}>
             {weightsReady
-              ? "YOLO11n Ready (CPU incremental)"
-              : "AI Detection Unavailable — models/best.pt missing"}
+              ? "Video Scanner Ready"
+              : "Detection Unavailable — model weights missing"}
           </Badge>
         )}
       </div>
@@ -351,7 +350,7 @@ export function VideoWorkspaceClient() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Video className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-              Upload Short Road Clip (Synchronous CPU Processing)
+              Upload Road Video Clip
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -484,7 +483,7 @@ export function VideoWorkspaceClient() {
                   htmlFor="video-conf-threshold"
                   className="text-xs font-medium text-[var(--text-secondary)]"
                 >
-                  Confidence threshold:{" "}
+                  Detection sensitivity:{" "}
                   <span className="font-mono text-[var(--accent-text)] tabular-nums">
                     {confThreshold.toFixed(2)}
                   </span>
