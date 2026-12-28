@@ -121,13 +121,20 @@ def _is_frontmatter_or_toc_page(page_text: str, page_index: int, total_pages: in
         return True
     if total_pages > 20 and page_index < 12:
         first_low = lines[0].lower()
-        if first_low.startswith(("foreword", "notice", "fhwa report no", "preface", "iii preface", "iv preface")):
+        second_low = lines[1].lower() if len(lines) > 1 else ""
+        if first_low.startswith(("foreword", "notice", "fhwa report no", "preface", "iii preface", "iv preface", "abbreviations", "acknowledgements")) or (
+            "managing maintenance" in first_low and second_low in ("i", "ii", "iii", "iv", "abbreviations")
+        ):
             return True
         if page_index < 8 and (
             "this document is disseminated under the sponsorship" in low
             or "strategic highway research program (shrp)" in low
-            or "federal highway administration" in low and len(page_text.split()) < 80
+            or ("federal highway administration" in low and len(page_text.split()) < 80)
+            or ("government of india" in low and len(page_text.split()) < 45)
         ):
+            return True
+        standalone_nums = sum(1 for ln in lines if re.fullmatch(r"\d{1,3}", ln))
+        if standalone_nums >= 6 and standalone_nums / len(lines) >= 0.20:
             return True
         if re.fullmatch(r"(?:[ivxlcdm]+)\s+.*", first_low) and "federal highway administration" in low:
             return True

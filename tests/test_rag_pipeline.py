@@ -252,5 +252,60 @@ def test_citation_verifier_frontmatter_skip_and_rdd_expansion(tmp_path: Path) ->
     assert ok2 is True
 
 
+def test_inspection_context_override_does_not_dilute_clean_match(tmp_path: Path) -> None:
+    paths = RagPaths(docs_dir=tmp_path / "docs", index_dir=tmp_path / "index")
+    paths.docs_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = paths.docs_dir / "tack_manual.pdf"
+    doc = fitz.open()
+    p1 = doc.new_page()
+    p1.insert_text((50, 72), "3.2 Patch Prep\nApply bituminous tack coat before hot mix pothole patching.")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    register_document(
+        pdf_path=pdf_path,
+        source_id="tack_doc",
+        title="Tack Coat Manual",
+        identifier="TK-1",
+        edition="2026",
+        publication_date="2026-01",
+        source_url="https://example.org/tk.pdf",
+        license_status="Test fixture",
+        paths=paths,
+    )
+
+    class DilutingMockEmbedder:
+        model_name = "diluting-mock"
+
+        def encode(self, texts: list[str]) -> np.ndarray:
+            vecs = []
+            for t in texts:
+                low = t.lower()
+                if "pavement distress:" in low:
+                    # Simulate semantic dilution when extra inspection tags are appended
+                    vecs.append([0.0, 0.0, 1.0, 0.0])
+                elif "tack coat" in low or "pothole" in low:
+                    vecs.append([1.0, 0.0, 0.0, 0.0])
+                else:
+                    vecs.append([0.0, 1.0, 0.0, 0.0])
+            return np.asarray(vecs, dtype=np.float32)
+
+    embedder = DilutingMockEmbedder()
+    build_or_load_index(paths=paths, embedder=embedder, force_rebuild=True)
+    retriever = FaissRetriever(paths=paths, embedder=embedder)
+
+    ans = answer_question(
+        question="What preparation and tack coat steps are recommended before placing a hot mix pothole patch?",
+        retriever=retriever,
+        top_k=2,
+        min_similarity=0.55,
+        retrieval_query_override="What preparation and tack coat steps are recommended before placing a hot mix pothole patch? | pavement distress: D20 Alligator crack",
+        llm_fn=lambda _: "Apply bituminous tack coat before placing the hot mix patch [E1].",
+    )
+    assert ans.abstained is False
+    assert ans.max_retrieval_score >= 0.55
+    assert ans.cited_tags == ["E1"]
+
+
 
 

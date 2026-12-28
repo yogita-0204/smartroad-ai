@@ -92,8 +92,14 @@ def normalize_spot_key(corridor_id: str, landmark: str = "") -> str:
     """Create canonical lowercase spot key for deduplicating duplicate citizen reports on the same open hazard."""
     import re
 
-    c = re.sub(r"[^a-z0-9]+", "-", (corridor_id or "").strip().lower()).strip("-")
-    l = re.sub(r"[^a-z0-9]+", "-", (landmark or "").strip().lower()).strip("-")
+    def _norm_part(val: str) -> str:
+        s = (val or "").strip().lower()
+        s = re.sub(r"\.(?=[a-z0-9]|\s|$)", "", s)  # collapse M.G. -> mg, No. -> no
+        s = re.sub(r"\b(?:no|number)\b", " ", s)
+        return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+    c = _norm_part(corridor_id)
+    l = _norm_part(landmark)
     if not c:
         return ""
     return f"{c}::{l}" if l else c

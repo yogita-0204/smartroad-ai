@@ -202,17 +202,22 @@ export function CrewPortalClient() {
                       <HardHat className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
                       Ticket #{wo.inspection_id} · {wo.corridor_id || wo.media_ref}
                     </CardTitle>
-                    <Badge
-                      variant={
-                        wo.status === "verified_resolved"
-                          ? "success"
-                          : wo.status === "repair_submitted"
-                          ? "info"
-                          : "warning"
-                      }
-                    >
-                      {formatWorkOrderStatus(wo.status)}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={
+                          wo.status === "verified_resolved"
+                            ? "success"
+                            : wo.status === "repair_submitted"
+                            ? "info"
+                            : "warning"
+                        }
+                      >
+                        {formatWorkOrderStatus(wo.status)}
+                      </Badge>
+                      {wo.is_overdue_sla && (
+                        <Badge variant="danger">SLA Overdue</Badge>
+                      )}
+                    </div>
                   </div>
                   <CardDescription>
                     Crew: {wo.crew_name} {wo.contractor_name ? `(${wo.contractor_name})` : ""} · Depth:{" "}

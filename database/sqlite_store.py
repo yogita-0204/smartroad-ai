@@ -2163,12 +2163,31 @@ class InspectionStore:
     def get_work_order_for_inspection(self, inspection_id: int) -> dict | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM work_orders WHERE inspection_id = ?",
+                """
+                SELECT w.*, COALESCE(i.repair_status, 'open') AS repair_status
+                FROM work_orders w
+                JOIN inspections i ON i.id = w.inspection_id
+                WHERE w.inspection_id = ?
+                """,
                 (inspection_id,),
             ).fetchone()
-        return self._row_to_work_order(row) if row is not None else None
+        return self._row_to_work_order(row, repair_status=str(row["repair_status"])) if row is not None else None
 
-    def _row_to_work_order(self, row: sqlite3.Row) -> dict:
+    @staticmethod
+    def _compute_is_overdue_sla(
+        target_sla_date: str, status: str, repair_status: str = "open"
+    ) -> bool:
+        sla = (target_sla_date or "").strip()
+        if not sla or repair_status == "resolved" or status == "verified_resolved":
+            return False
+        today_utc = utc_now_iso()[:10]
+        return sla < today_utc
+
+    def _row_to_work_order(
+        self, row: sqlite3.Row, repair_status: str = "open"
+    ) -> dict:
+        target_sla = str(row["target_sla_date"] or "")
+        status = str(row["status"])
         return {
             "id": int(row["id"]),
             "inspection_id": int(row["inspection_id"]),
@@ -2178,11 +2197,12 @@ class InspectionStore:
             "contractor_name": str(row["contractor_name"] or ""),
             "depth_band": str(row["depth_band"] or "medium"),
             "priority_note": str(row["priority_note"] or ""),
-            "target_sla_date": str(row["target_sla_date"] or ""),
+            "target_sla_date": target_sla,
+            "is_overdue_sla": self._compute_is_overdue_sla(target_sla, status, repair_status),
             "estimated_cost_inr": float(row["estimated_cost_inr"]) if row["estimated_cost_inr"] is not None else None,
             "crew_size": int(row["crew_size"]) if row["crew_size"] is not None else None,
             "estimated_hours": float(row["estimated_hours"]) if row["estimated_hours"] is not None else None,
-            "status": str(row["status"]),
+            "status": status,
             "assigned_at": str(row["assigned_at"]),
             "submitted_at": str(row["submitted_at"]) if row["submitted_at"] else None,
             "resolved_at": str(row["resolved_at"]) if row["resolved_at"] else None,
@@ -2208,12 +2228,13 @@ class InspectionStore:
             ).fetchall()
         out: list[dict] = []
         for r in rows:
-            item = self._row_to_work_order(r)
+            rep_status = str(r["repair_status"] or "open")
+            item = self._row_to_work_order(r, repair_status=rep_status)
             item["corridor_id"] = str(r["corridor_id"] or "")
             item["chainage"] = str(r["chainage"] or "")
             item["media_ref"] = str(r["original_filename"] or Path(str(r["file_path"])).name)
             item["citizen_report_count"] = int(r["citizen_report_count"] or 1)
-            item["repair_status"] = str(r["repair_status"] or "open")
+            item["repair_status"] = rep_status
             item["after_image_path"] = str(r["after_image_path"]) if r["after_image_path"] else None
             item["after_scene_match"] = float(r["after_scene_match"]) if r["after_scene_match"] is not None else None
             item["reused_after_from_id"] = int(r["reused_after_from_id"]) if r["reused_after_from_id"] is not None else None

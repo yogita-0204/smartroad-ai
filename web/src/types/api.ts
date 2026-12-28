@@ -288,6 +288,7 @@ export interface WorkOrderItem {
   depth_band: "shallow" | "medium" | "deep" | string;
   priority_note: string;
   target_sla_date: string;
+  is_overdue_sla?: boolean;
   estimated_cost_inr?: number | null;
   crew_size?: number | null;
   estimated_hours?: number | null;

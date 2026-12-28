@@ -116,6 +116,17 @@ PUBLIC_FHWA_DOCUMENTS: tuple[dict[str, str], ...] = (
         "license_status": "Public domain (FHWA Pavement Preservation Program / NCPP)",
         "local_filename": "fhwa_microsurfacing_checklist.pdf",
     },
+    {
+        "source_id": "ilo_nrrda_india_rural_roads",
+        "title": "Managing Maintenance of Rural Roads in India (NRRDA / PMGSY Handbook)",
+        "identifier": "NRRDA-MoRD-ILO-2015",
+        "edition": "January 2015 (National Rural Roads Development Agency / Ministry of Rural Development, Govt. of India & ILO)",
+        "publication_date": "2015-01",
+        "amendments": "None recorded",
+        "source_url": "https://www.ilo.org/sites/default/files/wcmsp5/groups/public/%40ed_emp/%40emp_policy/%40invest/documents/publication/wcms_431682.pdf",
+        "license_status": "Open institutional publication (ILO / NRRDA Ministry of Rural Development, Govt. of India)",
+        "local_filename": "ilo_nrrda_india_rural_road_maintenance.pdf",
+    },
 )
 
 

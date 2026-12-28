@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -572,11 +573,32 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         )
         return UserOut(**{k: user[k] for k in ("id", "full_name", "contact_id", "role", "ward_code", "trust_score", "spam_flags")})
 
+    _LOGIN_FAILURES: dict[str, list[float]] = {}
+    _LOGIN_LOCK = threading.Lock()
+    _MAX_FAILED_LOGINS = 10
+    _LOGIN_WINDOW_SEC = 300.0
+
     @app.post("/auth/login", response_model=UserOut)
     def login_user(body: AuthLoginIn, response: Response) -> UserOut:
+        key = body.contact_id.strip().lower()
+        now = time.time()
+        with _LOGIN_LOCK:
+            recent = [t for t in _LOGIN_FAILURES.get(key, []) if now - t < _LOGIN_WINDOW_SEC]
+            if len(recent) >= _MAX_FAILED_LOGINS:
+                _LOGIN_FAILURES[key] = recent
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many failed sign-in attempts. Wait 5 minutes before trying again.",
+                )
         user = svc.store.get_user_by_contact(body.contact_id, include_hash=True)
         if user is None or not verify_password(body.password, user.get("password_hash", "")):
+            with _LOGIN_LOCK:
+                recent = [t for t in _LOGIN_FAILURES.get(key, []) if now - t < _LOGIN_WINDOW_SEC]
+                recent.append(now)
+                _LOGIN_FAILURES[key] = recent
             raise HTTPException(status_code=401, detail="Invalid email/contact or password.")
+        with _LOGIN_LOCK:
+            _LOGIN_FAILURES.pop(key, None)
         token = create_session_token(user["id"], user["role"], user["full_name"], auth_secret)
         response.set_cookie(
             key=SESSION_COOKIE_NAME,

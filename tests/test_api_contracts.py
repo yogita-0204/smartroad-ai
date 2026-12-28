@@ -964,3 +964,33 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     dash = client.get("/dashboard/summary").json()
     assert dash["spam_count"] == 1
     assert dash["total_inspections"] == 1  # only tid, t2 excluded as spam_rejected
+
+    # Fuzzy spot normalization matches dotted / numbered variants cleanly
+    from inspection.models import normalize_spot_key
+    assert normalize_spot_key("M.G. Road", "Ward No. 7") == normalize_spot_key("MG Road", "Ward 7")
+
+    # Overdue SLA flag when target_sla_date is in the past and ticket is open
+    past_assign = client.post(
+        f"/inspections/{tid}/assign-crew",
+        json={
+            "crew_user_id": crews[0]["id"],
+            "crew_name": crews[0]["full_name"],
+            "depth_band": "medium",
+            "target_sla_date": "2020-01-01",
+        },
+    )
+    assert past_assign.status_code == 200
+    assert past_assign.json()["work_order"]["is_overdue_sla"] is True
+
+    # Brute-force login throttle returns 429 after 10 failures
+    for _ in range(10):
+        bad_login = client.post(
+            "/auth/login",
+            json={"contact_id": "bruteforce@example.com", "password": "wrong"},
+        )
+        assert bad_login.status_code == 401
+    throttled = client.post(
+        "/auth/login",
+        json={"contact_id": "bruteforce@example.com", "password": "wrong"},
+    )
+    assert throttled.status_code == 429

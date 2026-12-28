@@ -428,6 +428,9 @@ export function MunicipalWorkPlanCard({
                       Target SLA: {detail.work_order.target_sla_date}
                     </span>
                   )}
+                  {detail.work_order.is_overdue_sla && (
+                    <Badge variant="danger">SLA Overdue</Badge>
+                  )}
                   <Badge variant="info">{formatWorkOrderStatus(detail.work_order.status)}</Badge>
                 </div>
               </div>

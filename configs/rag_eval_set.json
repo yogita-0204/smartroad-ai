@@ -182,6 +182,20 @@
     "expected_pages": [4, 6, 8, 9]
   },
   {
+    "category": "india_rural_roads",
+    "question": "Why do potholes develop rapidly during the rainy season in rural Indian roads and what bitumen primer steps are required?",
+    "answerable": true,
+    "expected_source_id": "ilo_nrrda_india_rural_roads",
+    "expected_pages": [96, 97]
+  },
+  {
+    "category": "india_rural_roads",
+    "question": "In rural Indian road maintenance management, when are bituminous patching works best carried out and what drainage checks apply before and during rains?",
+    "answerable": true,
+    "expected_source_id": "ilo_nrrda_india_rural_roads",
+    "expected_pages": [141, 151]
+  },
+  {
     "category": "unanswerable",
     "question": "What is the current municipal tender cost per square meter in INR for pothole repair in Mumbai?",
     "answerable": false

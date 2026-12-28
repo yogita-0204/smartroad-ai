@@ -35,6 +35,11 @@ import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
 
 const QUICK_PROMPTS = [
   {
+    label: "India PMGSY rainy-season potholes & primer",
+    query:
+      "Why do potholes develop rapidly during the rainy season in rural Indian roads and what bitumen primer steps are required?",
+  },
+  {
     label: "Permanent vs throw-and-roll patching",
     query:
       "For severe asphalt potholes, when should crews use semi-permanent repair vs throw-and-roll patching, and what compaction is required?",
@@ -173,7 +178,7 @@ export function MaintenanceAiClient() {
             Maintenance Assistant
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#a1a1aa]">
-            Ask repair procedure questions grounded in {manualCount} loaded road maintenance manuals (FHWA — Federal Highway Administration — plus any local SOPs). Every answer links to exact PDF pages, and declines if not covered.
+            Ask repair procedure questions grounded in {manualCount} loaded road maintenance manuals (FHWA — Federal Highway Administration — India NRRDA/PMGSY rural roads handbook, plus any local SOPs). Every answer links to exact PDF pages, and declines if not covered.
           </p>
         </div>
 

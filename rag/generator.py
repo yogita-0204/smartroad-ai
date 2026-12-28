@@ -265,8 +265,31 @@ def answer_question(
             grounding_verified=False,
         )
 
-    ret_query = (retrieval_query_override or clean_q).strip()
-    retrieved = retriever.retrieve(ret_query, top_k=top_k, source_ids=source_ids)
+    retrieved = retriever.retrieve(clean_q, top_k=top_k, source_ids=source_ids)
+    if retrieval_query_override and retrieval_query_override.strip() != clean_q:
+        enriched = retriever.retrieve(
+            retrieval_query_override.strip(), top_k=top_k, source_ids=source_ids
+        )
+        by_cid: dict[str, RetrievedChunk] = {}
+        for item in retrieved + enriched:
+            prev = by_cid.get(item.chunk.chunk_id)
+            if prev is None or item.score > prev.score:
+                by_cid[item.chunk.chunk_id] = item
+        merged = sorted(
+            by_cid.values(),
+            key=lambda x: (x.rrf_score, x.score),
+            reverse=True,
+        )[:top_k]
+        retrieved = [
+            RetrievedChunk(
+                rank=i + 1,
+                score=r.score,
+                chunk=r.chunk,
+                bm25_score=r.bm25_score,
+                rrf_score=r.rrf_score,
+            )
+            for i, r in enumerate(merged)
+        ]
     max_score = max((r.score for r in retrieved), default=0.0)
     citations = _build_citations(retrieved)
 

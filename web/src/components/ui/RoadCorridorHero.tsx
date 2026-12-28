@@ -148,9 +148,15 @@ export function RoadCorridorHero({
             </div>
 
             {/* Footer Pipeline Strip */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#a1a1aa]">
-              <span>1. Citizen Photo · 2. AI Box Scan · 3. Crew Dispatch · 4. Anti-Fraud Audit</span>
-              <span className="font-mono text-[#10b981]">CPU ONNX Ready</span>
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-[10px] text-[#a1a1aa]">
+              <span className="truncate">
+                {isCompact
+                  ? "Photo -> AI Scan -> Crew -> Audit"
+                  : "1. Citizen Photo · 2. AI Box Scan · 3. Crew Dispatch · 4. Anti-Fraud Audit"}
+              </span>
+              <span className="shrink-0 whitespace-nowrap font-mono text-[#10b981]">
+                CPU ONNX Ready
+              </span>
             </div>
           </div>
         </div>
