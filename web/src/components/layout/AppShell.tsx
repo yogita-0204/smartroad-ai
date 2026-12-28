@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpenCheck,
@@ -134,7 +134,6 @@ function isRouteAllowedForRole(pathname: string, role: string): boolean {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
@@ -176,10 +175,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
 
   async function handleSignOut() {
-    await logoutUser();
-    setActiveUser(null);
-    window.dispatchEvent(new Event("smartroad-auth-changed"));
-    router.push("/login");
+    try {
+      await logoutUser();
+    } catch {
+      // clear client session state cleanly even if cookie was already cleared
+    } finally {
+      setActiveUser(null);
+      window.dispatchEvent(new Event("smartroad-auth-changed"));
+      window.location.assign("/login");
+    }
   }
 
   const currentPageTitle =
@@ -252,7 +256,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const routeAllowed = isRouteAllowedForRole(pathname, role);
 
   const navContent = (
-    <div className="flex h-full flex-col justify-between px-4 py-5">
+    <div className="flex h-full flex-col justify-between overflow-y-auto px-4 py-5">
       <div className="space-y-7">
         <Link
           href={role === "citizen" ? "/report" : role === "field_crew" ? "/crew" : "/"}

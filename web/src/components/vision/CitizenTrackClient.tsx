@@ -75,6 +75,12 @@ export function CitizenTrackClient() {
 
   useEffect(() => {
     void loadList("");
+    const onAuth = () => {
+      setSelected(null);
+      void loadList("");
+    };
+    window.addEventListener("smartroad-auth-changed", onAuth);
+    return () => window.removeEventListener("smartroad-auth-changed", onAuth);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

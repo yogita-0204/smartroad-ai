@@ -961,19 +961,117 @@ class InspectionStore:
             return cur.rowcount > 0
 
     def reopen_inspection(self, inspection_id: int, note: str = "") -> bool:
-        """Reopen a previously resolved inspection back to active repair queue."""
+        """Reopen a previously resolved inspection and sync work_order status back to active queue."""
         with self._connect() as conn:
+            has_wo = conn.execute(
+                "SELECT 1 FROM work_orders WHERE inspection_id = ? LIMIT 1",
+                (inspection_id,),
+            ).fetchone()
+            next_wo_status = "crew_assigned" if has_wo is not None else "none"
             cur = conn.execute(
                 """
                 UPDATE inspections
                 SET repair_status = 'open',
                     resolved_at = NULL,
+                    work_order_status = ?,
                     resolution_note = CASE WHEN ? != '' THEN ? ELSE resolution_note END
                 WHERE id = ?
                 """,
-                (note.strip(), note.strip(), inspection_id),
+                (next_wo_status, note.strip(), note.strip(), inspection_id),
             )
+            if cur.rowcount > 0 and has_wo is not None:
+                conn.execute(
+                    """
+                    UPDATE work_orders
+                    SET status = 'crew_assigned',
+                        resolved_at = NULL
+                    WHERE inspection_id = ?
+                    """,
+                    (inspection_id,),
+                )
             return cur.rowcount > 0
+
+    def audit_repair_submission(
+        self,
+        inspection_id: int,
+        action: str,
+        actor_user_id: int | None = None,
+        actor_name: str = "Municipal Officer",
+        note: str = "",
+    ) -> dict | None:
+        """Officer final sign-off on an already-uploaded After-Repair photo (approve or reject back to crew)."""
+        clean_action = (action or "").strip().lower()
+        if clean_action not in ("approve", "reject"):
+            raise ValueError("action must be 'approve' or 'reject'.")
+        now = utc_now_iso()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, after_image_path, after_scene_match FROM inspections WHERE id = ?",
+                (inspection_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if not row["after_image_path"]:
+                raise ValueError("No After-Repair photo uploaded yet to audit.")
+            has_wo = conn.execute(
+                "SELECT 1 FROM work_orders WHERE inspection_id = ? LIMIT 1",
+                (inspection_id,),
+            ).fetchone()
+            if clean_action == "approve":
+                conn.execute(
+                    """
+                    UPDATE inspections
+                    SET repair_status = 'resolved',
+                        resolved_at = ?,
+                        work_order_status = 'verified_resolved',
+                        resolution_note = CASE WHEN ? != '' THEN ? ELSE resolution_note END
+                    WHERE id = ?
+                    """,
+                    (now, note.strip(), note.strip(), inspection_id),
+                )
+                if has_wo is not None:
+                    conn.execute(
+                        "UPDATE work_orders SET status = 'verified_resolved', resolved_at = ? WHERE inspection_id = ?",
+                        (now, inspection_id),
+                    )
+                audit_action = "TICKET_RESOLVED"
+            else:
+                next_wo = "crew_assigned" if has_wo is not None else "none"
+                conn.execute(
+                    """
+                    UPDATE inspections
+                    SET repair_status = 'open',
+                        resolved_at = NULL,
+                        work_order_status = ?,
+                        resolution_note = CASE WHEN ? != '' THEN ? ELSE resolution_note END
+                    WHERE id = ?
+                    """,
+                    (next_wo, note.strip(), note.strip(), inspection_id),
+                )
+                if has_wo is not None:
+                    conn.execute(
+                        "UPDATE work_orders SET status = 'crew_assigned', resolved_at = NULL WHERE inspection_id = ?",
+                        (inspection_id,),
+                    )
+                audit_action = "REPAIR_REJECTED"
+
+            conn.execute(
+                """
+                INSERT INTO ticket_audit_log (
+                    inspection_id, actor_user_id, actor_role, actor_name, action, details_json, created_at
+                )
+                VALUES (?, ?, 'municipal_officer', ?, ?, ?, ?)
+                """,
+                (
+                    inspection_id,
+                    actor_user_id,
+                    actor_name,
+                    audit_action,
+                    json.dumps({"action": clean_action, "note": note.strip()}),
+                    now,
+                ),
+            )
+        return {"inspection_id": inspection_id, "action": clean_action, "audit_action": audit_action}
 
     def update_after_detection_status(
         self,
@@ -1022,6 +1120,10 @@ class InspectionStore:
                 "SELECT DISTINCT evidence_path FROM predictions WHERE inspection_id = ? AND evidence_path IS NOT NULL",
                 (inspection_id,),
             ).fetchall()
+            conn.execute(
+                "UPDATE inspections SET reused_after_from_id = NULL WHERE reused_after_from_id = ?",
+                (inspection_id,),
+            )
             conn.execute("DELETE FROM inspections WHERE id = ?", (inspection_id,))
         try:
             inf_meta = json.loads(str(row["inference_meta_json"] or "{}"))
@@ -1111,29 +1213,58 @@ class InspectionStore:
             return int(cur.lastrowid)
 
     def get_dashboard_summary(self, recent_limit: int = 8) -> dict:
-        """Compute aggregate inspections, raw-vs-confirmed breakdown, and HITL agreement metrics."""
+        """Compute aggregate inspections (excluding spam_rejected), queue metrics, and HITL stats."""
         with self._connect() as conn:
-            total_insp = int(conn.execute("SELECT COUNT(*) FROM inspections").fetchone()[0])
+            total_insp = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(spam_status, 'clean') != 'spam_rejected'"
+                ).fetchone()[0]
+            )
             open_repairs = int(
                 conn.execute(
-                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'open'"
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'open' AND COALESCE(spam_status, 'clean') != 'spam_rejected'"
                 ).fetchone()[0]
             )
             resolved_repairs = int(
                 conn.execute(
-                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'resolved'"
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(repair_status, 'open') = 'resolved' AND COALESCE(spam_status, 'clean') != 'spam_rejected'"
                 ).fetchone()[0]
             )
-            total_pred = int(conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0])
+            pending_audit_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(work_order_status, 'none') = 'repair_submitted' AND COALESCE(spam_status, 'clean') != 'spam_rejected'"
+                ).fetchone()[0]
+            )
+            crew_assigned_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(work_order_status, 'none') = 'crew_assigned' AND COALESCE(spam_status, 'clean') != 'spam_rejected'"
+                ).fetchone()[0]
+            )
+            spam_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM inspections WHERE COALESCE(spam_status, 'clean') = 'spam_rejected'"
+                ).fetchone()[0]
+            )
+            total_pred = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM predictions p JOIN inspections i ON i.id = p.inspection_id WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'"
+                ).fetchone()[0]
+            )
             total_guid = int(conn.execute("SELECT COUNT(*) FROM guidance_history").fetchone()[0])
-            manual_count = int(conn.execute("SELECT COUNT(*) FROM manual_observations").fetchone()[0])
+            manual_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM manual_observations m JOIN inspections i ON i.id = m.inspection_id WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'"
+                ).fetchone()[0]
+            )
 
             status_counts = {"pending": 0, "confirmed": 0, "rejected": 0, "uncertain": 0}
             for r in conn.execute(
                 """
                 SELECT COALESCE(r.status, 'pending') AS status, COUNT(*) AS cnt
                 FROM predictions p
+                JOIN inspections i ON i.id = p.inspection_id
                 LEFT JOIN reviews r ON r.prediction_id = p.id
+                WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'
                 GROUP BY COALESCE(r.status, 'pending')
                 """
             ).fetchall():
@@ -1232,6 +1363,9 @@ class InspectionStore:
             "total_inspections": total_insp,
             "open_repair_count": open_repairs,
             "resolved_repair_count": resolved_repairs,
+            "pending_audit_count": pending_audit_count,
+            "crew_assigned_count": crew_assigned_count,
+            "spam_count": spam_count,
             "total_detections": total_pred,
             "total_guidance_queries": total_guid,
             "manual_observation_count": manual_count,
@@ -1324,10 +1458,22 @@ class InspectionStore:
         limit: int = 100,
         offset: int = 0,
         actor_user_id: int | None = None,
+        spam_status: str | None = None,
+        work_order_status: str | None = None,
+        exclude_spam_rejected: bool = False,
     ) -> list[dict]:
         """Search and filter inspections with normalized #ID matching, escaped LIKE, and repair lifecycle."""
         where_clauses: list[str] = []
         params: list[object] = []
+
+        if exclude_spam_rejected:
+            where_clauses.append("COALESCE(i.spam_status, 'clean') != 'spam_rejected'")
+        if spam_status is not None:
+            where_clauses.append("COALESCE(i.spam_status, 'clean') = ?")
+            params.append(spam_status)
+        if work_order_status is not None:
+            where_clauses.append("COALESCE(i.work_order_status, 'none') = ?")
+            params.append(work_order_status)
 
         if actor_user_id is not None:
             where_clauses.append(
@@ -1989,7 +2135,9 @@ class InspectionStore:
                     crew_size = excluded.crew_size,
                     estimated_hours = excluded.estimated_hours,
                     status = 'crew_assigned',
-                    assigned_at = excluded.assigned_at
+                    assigned_at = excluded.assigned_at,
+                    submitted_at = NULL,
+                    resolved_at = NULL
                 """,
                 (
                     inspection_id,

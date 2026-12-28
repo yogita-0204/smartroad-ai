@@ -435,6 +435,7 @@ def build_inspection_rag_context(
     manual_observations: list[ManualObservationRecord] | None = None,
     vlm_verification: dict | None = None,
     heuristic_events: list | None = None,
+    depth_band: str | None = None,
 ) -> str:
     """Format confirmed observations, quality signals, VLM cues, and metadata for RAG."""
     import json
@@ -461,6 +462,12 @@ def build_inspection_rag_context(
         lines.append("Field Metadata: " + " | ".join(field_bits))
     if inspection.inspector_note.strip():
         lines.append(f"Inspector note: {inspection.inspector_note.strip()}")
+    if depth_band and depth_band.strip().lower() in DEPTH_BAND_GUIDANCE:
+        db_info = DEPTH_BAND_GUIDANCE[depth_band.strip().lower()]
+        lines.append(
+            f"Operator Depth Band: {db_info['label']} — {db_info['materials']} "
+            "(Advisory operator input; 2D photo cannot measure depth without a physical gauge.)"
+        )
 
     try:
         q_meta = json.loads(inspection.quality_json or "{}")
@@ -539,6 +546,7 @@ def build_inspection_retrieval_query(
     predictions: list[PredictionRecord],
     manual_observations: list[ManualObservationRecord] | None = None,
     vlm_verification: dict | None = None,
+    depth_band: str | None = None,
 ) -> str:
     """Enrich a RAG retrieval query primarily from confirmed & human-added observations."""
     manual = manual_observations or []
@@ -559,5 +567,7 @@ def build_inspection_retrieval_query(
     if not classes and not extra_cues:
         return question
     terms = [f"{cls} {CLASS_DESCRIPTIONS.get(cls, '')}".strip() for cls in sorted(classes)]
+    if depth_band and depth_band.strip().lower() in DEPTH_BAND_GUIDANCE:
+        terms.append(str(DEPTH_BAND_GUIDANCE[depth_band.strip().lower()]["label"]))
     suffix = "; ".join(terms + extra_cues[:4])
     return f"{question.strip()} | pavement distress: {suffix}"

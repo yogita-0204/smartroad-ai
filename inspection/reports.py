@@ -90,15 +90,22 @@ def export_inspection_csv(
     output_path: Path,
     manual_observations: list[ManualObservationRecord] | None = None,
     work_plan: dict | None = None,
+    work_order: dict | None = None,
 ) -> Path:
-    """Export one persisted inspection, municipal triage/budget fields, and AI-vs-human review rows cleanly."""
+    """Export one persisted inspection, municipal triage/budget/work-order fields, and review rows cleanly."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     manual = manual_observations or []
     wp = work_plan or {}
+    wo = work_order or {}
     wp_triage = str(wp.get("triage_label") or "")
     wp_cost = (
         f"{wp.get('currency', 'INR')} {wp['estimated_cost']}"
         if wp.get("estimated_cost") is not None
+        else ""
+    )
+    scene_pct = (
+        f"{inspection.after_scene_match:.4f}"
+        if inspection.after_scene_match is not None
         else ""
     )
 
@@ -114,6 +121,14 @@ def export_inspection_csv(
                 "chainage",
                 "triage_priority",
                 "surface_condition",
+                "citizen_report_count",
+                "spam_status",
+                "work_order_status",
+                "assigned_crew",
+                "assigned_depth_band",
+                "target_sla_date",
+                "after_scene_match",
+                "reused_after_from_id",
                 "repair_status",
                 "resolved_at",
                 "resolution_note",
@@ -149,6 +164,14 @@ def export_inspection_csv(
             _safe_csv_cell(inspection.chainage),
             _safe_csv_cell(inspection.triage_priority),
             _safe_csv_cell(inspection.surface_condition),
+            inspection.citizen_report_count,
+            _safe_csv_cell(inspection.spam_status or "clean"),
+            _safe_csv_cell(inspection.work_order_status or "none"),
+            _safe_csv_cell(str(wo.get("crew_name") or "")),
+            _safe_csv_cell(str(wo.get("depth_band") or wp.get("depth_band") or "")),
+            _safe_csv_cell(str(wo.get("target_sla_date") or "")),
+            scene_pct,
+            inspection.reused_after_from_id if inspection.reused_after_from_id is not None else "",
             _safe_csv_cell(inspection.repair_status or "open"),
             inspection.resolved_at or "",
             _safe_csv_cell(inspection.resolution_note),
@@ -228,6 +251,9 @@ def export_inspection_json(
     vlm_verification: dict | None = None,
     heuristic_events: list | None = None,
     work_plan: dict | None = None,
+    work_order: dict | None = None,
+    audit_timeline: list[dict] | None = None,
+    citizen_reports: list[dict] | None = None,
 ) -> Path:
     """Export machine-readable worklist JSON / approximate camera-EXIF & municipal lifecycle."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -298,13 +324,24 @@ def export_inspection_json(
             "resolved_at": inspection.resolved_at,
             "resolution_note": inspection.resolution_note,
             "has_after_image": bool(inspection.after_image_path),
+            "spot_key": inspection.spot_key,
+            "citizen_report_count": inspection.citizen_report_count,
+            "spam_status": inspection.spam_status or "clean",
+            "work_order_status": inspection.work_order_status or "none",
+            "after_scene_match": inspection.after_scene_match,
+            "reused_after_from_id": inspection.reused_after_from_id,
             "quality": q_meta,
             "camera_exif_metadata": exif_meta,
         },
         "work_plan": work_plan or {},
+        "work_order": work_order,
+        "citizen_reports": citizen_reports or [],
+        "audit_timeline": audit_timeline or [],
         "after_repair_verification": {
             "after_quality": after_q,
             "after_detections": after_dets,
+            "after_scene_match": inspection.after_scene_match,
+            "reused_after_from_id": inspection.reused_after_from_id,
         },
         "confirmed_worklist_items": confirmed_items,
         "summary_counts": {
@@ -392,6 +429,8 @@ def export_inspection_pdf(
     heuristic_events: list | None = None,
     storage_root: Path | None = None,
     work_plan: dict | None = None,
+    work_order: dict | None = None,
+    audit_timeline: list[dict] | None = None,
 ) -> Path:
     """Export structured visual PDF report with UTF-8 font support, confirmed-first evidence, and pagination."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -451,8 +490,22 @@ def export_inspection_pdf(
 
     write_line("1. Inspection Summary & Field Provenance", fontsize=12, bold=True)
     disp_name = inspection.original_filename or Path(inspection.file_path).name
-    write_line(f"Inspection ID: {inspection.id} | Media type: {inspection.media_type} | File: {disp_name}")
-    write_line(f"Created (UTC): {inspection.created_at} | Repair Status: {(inspection.repair_status or 'open').upper()}")
+    write_line(
+        f"Inspection ID: {inspection.id} | Media type: {inspection.media_type} | File: {disp_name} | Reports: {inspection.citizen_report_count}"
+    )
+    write_line(
+        f"Created (UTC): {inspection.created_at} | Repair Status: {(inspection.repair_status or 'open').upper()} "
+        f"| Work Order: {inspection.work_order_status or 'none'} | Spam: {inspection.spam_status or 'clean'}"
+    )
+    if work_order:
+        write_wrapped(
+            f"Assigned Crew: {work_order.get('crew_name', '')} ({work_order.get('contractor_name', '')}) | "
+            f"Depth Band: {work_order.get('depth_band', 'medium')} | Target SLA: {work_order.get('target_sla_date') or 'N/A'}"
+        )
+    if inspection.after_scene_match is not None or inspection.reused_after_from_id is not None:
+        match_txt = f"{inspection.after_scene_match * 100:.0f}%" if inspection.after_scene_match is not None else "N/A"
+        reuse_txt = f" | DUPLICATE PHOTO OF #{inspection.reused_after_from_id}" if inspection.reused_after_from_id else ""
+        write_wrapped(f"After-Repair Anti-Fraud Location Match: {match_txt}{reuse_txt}")
     if inspection.resolved_at:
         write_line(f"Resolved (UTC): {inspection.resolved_at}")
     if inspection.resolution_note.strip():
@@ -586,12 +639,15 @@ def export_inspection_pdf(
         fallback_ev = storage_root / "uploads" / "evidence" / f"{stem}_pred.jpg"
         if fallback_ev.is_file():
             ev_files.append(("Annotated Evidence Image", fallback_ev))
+        else:
+            fallback_src = _resolve_evidence_file(inspection.file_path, storage_root)
+            if fallback_src is not None:
+                ev_files.append(("Source Road Photo", fallback_src))
 
     if inspection.after_evidence_path or inspection.after_image_path:
         after_ev_file = _resolve_evidence_file(
-            inspection.after_evidence_path or inspection.after_image_path,
-            storage_root,
-        )
+            inspection.after_evidence_path, storage_root
+        ) or _resolve_evidence_file(inspection.after_image_path, storage_root)
         if after_ev_file is not None:
             try:
                 after_dets = json.loads(inspection.after_detections_json or "[]")
@@ -709,6 +765,15 @@ def export_inspection_pdf(
                         f"score={c.get('score', 0.0):.3f})"
                     )
             y += 4
+
+    if audit_timeline:
+        y += 4
+        write_line("Audit Trail Timeline:", fontsize=10, bold=True)
+        for ev in audit_timeline[:20]:
+            write_wrapped(
+                f"  - [{ev.get('created_at', '')}] {ev.get('action', '')} by {ev.get('actor_name', 'System')} ({ev.get('actor_role', '')})",
+                fontsize=9,
+            )
 
     # Stamp consistent Page X of Y footer across every page
     total_pages = len(doc)

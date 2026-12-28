@@ -264,6 +264,9 @@ class DashboardSummaryOut(BaseModel):
     total_inspections: int
     open_repair_count: int = 0
     resolved_repair_count: int = 0
+    pending_audit_count: int = 0
+    crew_assigned_count: int = 0
+    spam_count: int = 0
     total_detections: int
     total_guidance_queries: int
     manual_observation_count: int = 0
@@ -315,3 +318,8 @@ class WorkOrderAssignIn(BaseModel):
 class FlagSpamIn(BaseModel):
     spam_status: str = Field(default="spam_rejected", pattern="^(clean|quarantined|spam_rejected)$")
     reason: str = Field(default="", max_length=500)
+
+
+class RepairAuditIn(BaseModel):
+    action: str = Field(..., pattern="^(approve|reject)$")
+    note: str = Field(default="", max_length=500)

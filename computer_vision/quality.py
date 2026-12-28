@@ -257,11 +257,14 @@ def save_bgr_clean(image_bgr: np.ndarray, target_path: Path) -> None:
 def compute_scene_similarity(
     before_bgr: np.ndarray,
     after_bgr: np.ndarray,
+    before_privacy_blurred: bool = False,
 ) -> dict:
-    """Compare non-road peripheral context (horizon + left/right margins) between Before & After photos.
+    """Compare non-road peripheral context between Before & After photos.
 
     Designed for 8GB CPU-only anti-fraud verification (<30 ms): ignores the central/lower patched road area
-    (which intentionally changes after repair) and compares background structures (poles, curbs, trees, facades).
+    (which intentionally changes after repair). When `before_privacy_blurred` is True, excludes the blurred
+    top 36% band from ORB/Sobel feature matching so privacy-shielded citizen uploads compare cleanly against
+    sharp roadside curbs, poles, lane dividers, and margins in After-Repair photos.
     """
     if (
         before_bgr is None
@@ -282,17 +285,19 @@ def compute_scene_similarity(
     b_rs = cv2.resize(before_bgr, (w, h), interpolation=cv2.INTER_AREA)
     a_rs = cv2.resize(after_bgr, (w, h), interpolation=cv2.INTER_AREA)
 
-    # Mask keeps upper 40% horizon + left/right 18% margins; masks out central lower repair patch
+    # Mask keeps left/right roadside margins (plus top horizon only when not privacy-blurred)
     mask = np.zeros((h, w), dtype=np.uint8)
-    mask[: int(h * 0.40), :] = 255
-    mask[:, : int(w * 0.18)] = 255
-    mask[:, int(w * 0.82) :] = 255
+    y_top = int(h * 0.36) if before_privacy_blurred else 0
+    if not before_privacy_blurred:
+        mask[: int(h * 0.40), :] = 255
+    mask[y_top:, : int(w * 0.22)] = 255
+    mask[y_top:, int(w * 0.78) :] = 255
 
     b_gray = cv2.cvtColor(b_rs, cv2.COLOR_BGR2GRAY)
     a_gray = cv2.cvtColor(a_rs, cv2.COLOR_BGR2GRAY)
 
-    # 1) ORB keypoints across peripheral background
-    orb = cv2.ORB_create(nfeatures=400)
+    # 1) ORB keypoints across unblurred peripheral context
+    orb = cv2.ORB_create(nfeatures=500)
     kp1, des1 = orb.detectAndCompute(b_gray, mask)
     kp2, des2 = orb.detectAndCompute(a_gray, mask)
     good_matches = 0
@@ -300,9 +305,9 @@ def compute_scene_similarity(
     if des1 is not None and des2 is not None and len(des1) >= 4 and len(des2) >= 4:
         matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
         matches = matcher.match(des1, des2)
-        good = [m for m in matches if m.distance <= 52]
+        good = [m for m in matches if m.distance <= 56]
         good_matches = len(good)
-        denom = max(12, min(len(kp1), len(kp2)))
+        denom = max(10, min(len(kp1), len(kp2)))
         keypoint_score = min(1.0, good_matches / float(denom))
 
     # 2) Masked HSV Hue/Saturation color distribution similarity
@@ -315,7 +320,7 @@ def compute_scene_similarity(
     hist_corr = float(cv2.compareHist(h1, h2, cv2.HISTCMP_CORREL))
     hist_score = max(0.0, min(1.0, (hist_corr + 1.0) / 2.0 if hist_corr < 0 else hist_corr))
 
-    # 3) Coarse Sobel structural gradient correlation inside peripheral mask
+    # 3) Coarse Sobel structural gradient correlation inside unblurred peripheral mask
     bg_x = cv2.Sobel(b_gray, cv2.CV_32F, 1, 0, ksize=3)
     bg_y = cv2.Sobel(b_gray, cv2.CV_32F, 0, 1, ksize=3)
     ag_x = cv2.Sobel(a_gray, cv2.CV_32F, 1, 0, ksize=3)

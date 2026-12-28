@@ -906,13 +906,60 @@ def test_rbac_spot_clustering_work_order_and_antifraud_scene_match(tmp_path: Pat
     assert reused.json()["reused_after_from_id"] == tid
     assert reused.json()["fraud_check"]["fraud_risk"] == "high"
 
-    # Citizen cannot view municipal ticket t2 in /public/tickets or /public/tickets/{t2}
+    # Citizen cannot view municipal ticket t2 in /public/tickets, /public/tickets/{t2}, /media, or /reports
     client.post("/auth/login", json={"contact_id": "citizen@smartroad.local", "password": "citizen123"})
     pub_ids = [r["id"] for r in client.get("/public/tickets").json()]
     assert tid in pub_ids and t2 not in pub_ids
     assert client.get(f"/public/tickets/{t2}").status_code == 403
+    assert client.get(f"/media/inspections/{t2}/source").status_code == 403
+    assert client.get(f"/reports/{t2}").status_code == 403
+    # Citizen cannot submit non-image .txt even onto an existing open spot
+    bad_ext = client.post(
+        "/citizen/report",
+        files={"file": ("hack.txt", b"not-an-image", "text/plain")},
+        data={"road_name": "Station Road", "landmark": "Gate 2"},
+    )
+    assert bad_ext.status_code == 400
 
-    # Officer can also flag spam
+    # Officer audits crew proof directly (approve -> reopen -> reject), then checks deep cost in exports
     client.post("/auth/login", json={"contact_id": "officer@smartroad.local", "password": "officer123"})
+    approved = client.post(
+        f"/inspections/{tid}/audit-repair",
+        json={"action": "approve", "note": "Verified clean asphalt patch"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["inspection"]["repair_status"] == "resolved"
+    assert approved.json()["inspection"]["work_order_status"] == "verified_resolved"
+
+    reopened = client.post(f"/inspections/{tid}/reopen?note=Needs+edge+seal")
+    assert reopened.status_code == 200
+    assert reopened.json()["inspection"]["repair_status"] == "open"
+    assert reopened.json()["inspection"]["work_order_status"] == "crew_assigned"
+
+    rejected = client.post(
+        f"/inspections/{tid}/audit-repair",
+        json={"action": "reject", "note": "Re-roll edge seam"},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["inspection"]["work_order_status"] == "crew_assigned"
+    assert any(e["action"] == "REPAIR_REJECTED" for e in rejected.json()["audit_timeline"])
+
+    # Export JSON & CSV reflect deep depth_band (1.45x), work_order crew, and audit_timeline
+    exp_json = client.get(f"/reports/{tid}?format=json").json()
+    assert exp_json["work_plan"]["depth_band"] == "deep"
+    assert exp_json["work_plan"]["estimated_cost"] == round(n_potholes * 1000.0 * 1.45, 2)
+    assert exp_json["work_order"]["crew_name"] == crews[0]["full_name"]
+    assert len(exp_json["audit_timeline"]) >= 3
+
+    import csv as _csv
+    import io as _io
+    exp_csv = list(_csv.DictReader(_io.StringIO(client.get(f"/reports/{tid}?format=csv").text)))
+    assert exp_csv[0]["assigned_depth_band"] == "deep"
+    assert exp_csv[0]["assigned_crew"] == crews[0]["full_name"]
+
+    # Officer can also flag spam and verify dashboard summary excludes spam_rejected
     sp = client.post(f"/inspections/{t2}/flag-spam", json={"spam_status": "spam_rejected", "reason": "Test spam"})
     assert sp.status_code == 200 and sp.json()["spam_status"] == "spam_rejected"
+    dash = client.get("/dashboard/summary").json()
+    assert dash["spam_count"] == 1
+    assert dash["total_inspections"] == 1  # only tid, t2 excluded as spam_rejected

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   assignInspectionCrew,
+  auditRepairSubmission,
   flagInspectionSpam,
   getAfterEvidenceMediaUrl,
   getAfterSourceMediaUrl,
@@ -98,6 +99,8 @@ export function MunicipalWorkPlanCard({
   const [crewNote, setCrewNote] = useState("");
   const [assigningCrew, setAssigningCrew] = useState(false);
   const [flaggingSpam, setFlaggingSpam] = useState(false);
+  const [auditingRepair, setAuditingRepair] = useState(false);
+  const [auditNote, setAuditNote] = useState("");
   const [showSlider, setShowSlider] = useState(false);
 
   useEffect(() => {
@@ -258,6 +261,24 @@ export function MunicipalWorkPlanCard({
       setErrorMsg(err instanceof Error ? err.message : "Failed to update spam status.");
     } finally {
       setFlaggingSpam(false);
+    }
+  }
+
+  async function handleAuditRepair(action: "approve" | "reject") {
+    setAuditingRepair(true);
+    setErrorMsg(null);
+    try {
+      const updated = await auditRepairSubmission(
+        detail.inspection.id,
+        action,
+        auditNote.trim()
+      );
+      setAuditNote("");
+      onUpdated(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to audit repair submission.");
+    } finally {
+      setAuditingRepair(false);
     }
   }
 
@@ -905,6 +926,66 @@ export function MunicipalWorkPlanCard({
                   </div>
                 </div>
               )}
+
+              {!isResolved && (
+                <div className="rounded-lg border border-[#38bdf8]/40 bg-[#0f1724] p-3.5 text-xs space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#f8fafc]">
+                      Officer Audit Decision (Existing Crew Photo)
+                    </span>
+                    <span className="text-[11px] text-[#94a3b8]">
+                      Approve &amp; close ticket without re-uploading, or reject back to crew.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={auditNote}
+                      onChange={(e) => setAuditNote(e.target.value)}
+                      placeholder="Optional officer audit remarks..."
+                      className="min-w-[200px] flex-1 rounded border border-[#1e2d44] bg-[#080d16] px-2.5 py-1.5 text-xs text-[#f1f5f9]"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={auditingRepair}
+                      onClick={() => void handleAuditRepair("approve")}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {auditingRepair ? "Saving..." : "Approve Crew Proof & Resolve"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={auditingRepair}
+                      onClick={() => void handleAuditRepair("reject")}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reject Back to Crew
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(detail.audit_timeline ?? []).length > 0 && (
+            <div className="mt-4 space-y-1.5 rounded-lg border border-[#1e2d44] bg-[#0f1724] p-3 text-xs">
+              <div className="font-semibold text-[#cbd5e1]">
+                Ticket Lifecycle Audit Trail ({detail.audit_timeline!.length})
+              </div>
+              <div className="space-y-1">
+                {detail.audit_timeline!.map((ev) => (
+                  <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span>
+                      <span className="font-mono font-medium text-[#38bdf8]">{ev.action}</span>
+                      <span className="ml-1.5 text-[#cbd5e1]">by {ev.actor_name}</span>
+                    </span>
+                    <span className="font-mono text-[#64748b]">{ev.created_at}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

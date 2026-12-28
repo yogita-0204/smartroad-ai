@@ -547,3 +547,15 @@ export function listPublicTickets(search = ""): Promise<InspectionSummary[]> {
 export function getPublicTicket(inspectionId: number): Promise<InspectionDetail> {
   return fetchJson<InspectionDetail>(`/public/tickets/${inspectionId}`);
 }
+
+export function auditRepairSubmission(
+  inspectionId: number,
+  action: "approve" | "reject",
+  note = ""
+): Promise<InspectionDetail> {
+  return fetchJson<InspectionDetail>(`/inspections/${inspectionId}/audit-repair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, note }),
+  });
+}
