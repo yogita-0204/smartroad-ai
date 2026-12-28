@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   Download,
@@ -140,17 +141,17 @@ export function InspectionsManagerClient() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#f4f4f5]">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
             Inspection Management
           </h1>
-          <p className="mt-0.5 text-sm text-[#a1a1aa]">
+          <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
             Manage open road repair tickets, review repaired Before/After archive, and export crew PDF/CSV reports
           </p>
         </div>
         <div
           role="group"
           aria-label="Repair ticket queue"
-          className="inline-flex shrink-0 items-center self-start rounded-lg border border-[#282c34] bg-[#0c0d0f] p-1 sm:self-auto"
+          className="relative inline-flex shrink-0 items-center self-start rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 sm:self-auto"
         >
           {[
             { key: "", label: "All Tickets" },
@@ -163,12 +164,19 @@ export function InspectionsManagerClient() {
                 key={tab.key || "all"}
                 type="button"
                 onClick={() => switchRepairTab(tab.key as "" | "open" | "resolved")}
-                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`relative z-10 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-[#f59e0b] text-[#0c0d0f]"
-                    : "text-[#a1a1aa] hover:text-[#f4f4f5]"
+                    ? "text-[var(--accent-ink)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId="archive-filter-tab"
+                    transition={{ type: "spring", duration: 0.38, bounce: 0 }}
+                    className="absolute inset-0 -z-10 rounded-md bg-[#f59e0b]"
+                  />
+                )}
                 {tab.label}
               </button>
             );
@@ -186,13 +194,13 @@ export function InspectionsManagerClient() {
               <div className="sm:col-span-2">
                 <label
                   htmlFor="insp-search"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   Search ID, file, or note
                 </label>
                 <div className="relative">
                   <Search
-                    className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#71717a]"
+                    className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]"
                     aria-hidden="true"
                   />
                   <input
@@ -203,7 +211,7 @@ export function InspectionsManagerClient() {
                       setFilters((prev) => ({ ...prev, search: e.target.value }))
                     }
                     placeholder="e.g., #4 or dry pass"
-                    className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] py-2 pl-8 pr-3 text-xs text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2 pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
                   />
                 </div>
               </div>
@@ -211,7 +219,7 @@ export function InspectionsManagerClient() {
               <div>
                 <label
                   htmlFor="insp-media-type"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   Media type
                 </label>
@@ -224,7 +232,7 @@ export function InspectionsManagerClient() {
                       mediaType: e.target.value as "" | "image" | "video",
                     }))
                   }
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-primary)]"
                 >
                   <option value="">All media</option>
                   <option value="image">Image</option>
@@ -235,7 +243,7 @@ export function InspectionsManagerClient() {
               <div>
                 <label
                   htmlFor="insp-damage-class"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   Damage class
                 </label>
@@ -248,7 +256,7 @@ export function InspectionsManagerClient() {
                       damageClass: e.target.value as "" | "D00" | "D10" | "D20" | "D40",
                     }))
                   }
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-primary)]"
                 >
                   <option value="">All classes</option>
                   <option value="D00">D00 · Longitudinal</option>
@@ -261,7 +269,7 @@ export function InspectionsManagerClient() {
               <div>
                 <label
                   htmlFor="insp-review-status"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   Review status
                 </label>
@@ -274,7 +282,7 @@ export function InspectionsManagerClient() {
                       reviewStatus: e.target.value as "" | "pending" | "confirmed" | "rejected" | "uncertain",
                     }))
                   }
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-primary)]"
                 >
                   <option value="">Any status</option>
                   <option value="pending">Pending</option>
@@ -287,7 +295,7 @@ export function InspectionsManagerClient() {
               <div>
                 <label
                   htmlFor="insp-date-from"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   From date
                 </label>
@@ -298,14 +306,14 @@ export function InspectionsManagerClient() {
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
                   }
-                  className="w-full min-w-[140px] rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full min-w-[140px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-primary)]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="insp-date-to"
-                  className="mb-1 block text-xs text-[#a1a1aa]"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
                 >
                   To date
                 </label>
@@ -316,7 +324,7 @@ export function InspectionsManagerClient() {
                   onChange={(e) =>
                     setFilters((prev) => ({ ...prev, dateTo: e.target.value }))
                   }
-                  className="w-full min-w-[140px] rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full min-w-[140px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs text-[var(--text-primary)]"
                 />
               </div>
 
@@ -341,7 +349,7 @@ export function InspectionsManagerClient() {
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]" role="alert">
+          <CardContent className="flex items-center gap-2.5 p-4 text-xs text-red-600 dark:text-[#f87171]" role="alert">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </CardContent>
@@ -353,7 +361,7 @@ export function InspectionsManagerClient() {
           <CardTitle>Saved Inspections ({rows.length})</CardTitle>
           {rows.some((r) => (r.corridor_id || "").trim() !== "") && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-[#a1a1aa]">Corridors:</span>
+              <span className="text-[var(--text-secondary)]">Corridors:</span>
               {Array.from(
                 rows.reduce((map, r) => {
                   const cid = (r.corridor_id || "").trim();
@@ -376,14 +384,14 @@ export function InspectionsManagerClient() {
                       syncUrlParams(next);
                       void runSearch(next, false);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#282c34] bg-[#0c0d0f] px-2.5 py-0.5 text-[#d4d4d8] hover:border-[#fbbf24]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[var(--text-primary)] hover:border-[var(--accent-solid)]"
                   >
                     <span className="font-mono font-medium">{cid}</span>
                     {counts.open > 0 && (
-                      <span className="text-[#fbbf24]">{counts.open} open</span>
+                      <span className="text-[var(--accent-text)]">{counts.open} open</span>
                     )}
                     {counts.resolved > 0 && (
-                      <span className="text-[#34d399]">{counts.resolved} fixed</span>
+                      <span className="text-emerald-700 dark:text-[#34d399]">{counts.resolved} fixed</span>
                     )}
                   </button>
                 ))}
@@ -400,12 +408,12 @@ export function InspectionsManagerClient() {
           ) : rows.length === 0 ? (
             <div
               role="status"
-              className="rounded-md border border-dashed border-[#343944] bg-[#0c0d0f]/60 p-8 text-center"
+              className="rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)]/60 p-8 text-center"
             >
-              <p className="text-sm font-medium text-[#f4f4f5]">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
                 No matching inspections found
               </p>
-              <p className="mt-1 text-xs text-[#a1a1aa]">
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 Adjust your filters or create an image/video inspection once
                 trained weights are available.
               </p>
@@ -414,7 +422,7 @@ export function InspectionsManagerClient() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#343944] text-[#a1a1aa]">
+                  <tr className="border-b border-[var(--border-strong)] text-[var(--text-secondary)]">
                     <th className="py-2.5 pr-3 font-medium">ID</th>
                     <th className="py-2.5 pr-3 font-medium">Media</th>
                     <th className="hidden py-2.5 pr-3 font-medium xl:table-cell">Classes</th>
@@ -426,12 +434,12 @@ export function InspectionsManagerClient() {
                 </thead>
                 <tbody className="divide-y divide-[#343944]">
                   {rows.map((row) => (
-                    <tr key={row.id} className="hover:bg-[#1c1f24]/40">
-                      <td className="py-3 pr-3 font-mono font-medium text-[#f4f4f5]">
+                    <tr key={row.id} className="hover:bg-[var(--bg-elevated)]/40">
+                      <td className="py-3 pr-3 font-mono font-medium text-[var(--text-primary)]">
                         <div className="flex items-center gap-1.5">
                           <Link
                             href={`/inspections/${row.id}`}
-                            className="text-[#fbbf24] hover:underline"
+                            className="text-[var(--accent-text)] hover:underline"
                           >
                             #{row.id}
                           </Link>
@@ -445,11 +453,11 @@ export function InspectionsManagerClient() {
                       <td className="py-3 pr-3">
                         <span className="inline-flex items-center gap-1.5">
                           {row.media_type === "video" ? (
-                            <Video className="h-3.5 w-3.5 shrink-0 text-[#fbbf24]" aria-hidden="true" />
+                            <Video className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
                           ) : (
-                            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[#fbbf24]" aria-hidden="true" />
+                            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
                           )}
-                          <span className="max-w-[150px] truncate font-mono text-[11px] text-[#a1a1aa]">
+                          <span className="max-w-[150px] truncate font-mono text-[11px] text-[var(--text-secondary)]">
                             {row.media_ref}
                           </span>
                         </span>
@@ -457,7 +465,7 @@ export function InspectionsManagerClient() {
                       <td className="hidden py-3 pr-3 xl:table-cell">
                         <div className="flex flex-wrap gap-1">
                           {(row.classes_detected ?? []).length === 0 ? (
-                            <span className="text-[#71717a]">None</span>
+                            <span className="text-[var(--text-muted)]">None</span>
                           ) : (
                             (row.classes_detected ?? []).map((cls) => (
                               <Badge key={cls} variant="neutral">
@@ -469,66 +477,66 @@ export function InspectionsManagerClient() {
                       </td>
                       <td className="py-3 pr-3 tabular-nums">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span className="font-mono text-[#f4f4f5]">
+                          <span className="font-mono text-[var(--text-primary)]">
                             {row.prediction_count ?? 0} total
                           </span>
-                          <span className="text-[#71717a]">·</span>
-                          <span className="text-[#34d399]">
+                          <span className="text-[var(--text-muted)]">·</span>
+                          <span className="text-emerald-700 dark:text-[#34d399]">
                             {row.confirmed_count ?? 0} conf
                           </span>
-                          <span className="text-[#fbbf24]">
+                          <span className="text-[var(--accent-text)]">
                             {row.pending_count ?? 0} pend
                           </span>
                           {(row.rejected_count ?? 0) > 0 && (
-                            <span className="text-[#f87171]">
+                            <span className="text-red-600 dark:text-[#f87171]">
                               {row.rejected_count} rej
                             </span>
                           )}
                           {(row.uncertain_count ?? 0) > 0 && (
-                            <span className="text-[#a1a1aa]">
+                            <span className="text-[var(--text-secondary)]">
                               {row.uncertain_count} unc
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="hidden max-w-[210px] py-3 pr-4 text-[#a1a1aa] xl:table-cell">
+                      <td className="hidden max-w-[210px] py-3 pr-4 text-[var(--text-secondary)] xl:table-cell">
                         <div className="truncate" title={row.inspector_note || ""}>
                           {row.inspector_note || "—"}
                         </div>
                         {(row.corridor_id || row.triage_priority) && (
-                          <div className="mt-0.5 truncate text-[10px] text-[#fbbf24]">
+                          <div className="mt-0.5 truncate text-[10px] text-[var(--accent-text)]">
                             {[row.corridor_id, row.triage_priority].filter(Boolean).join(" · ")}
                           </div>
                         )}
                       </td>
-                      <td className="hidden py-3 pr-3 font-mono text-[11px] whitespace-nowrap text-[#a1a1aa] xl:table-cell">
+                      <td className="hidden py-3 pr-3 font-mono text-[11px] whitespace-nowrap text-[var(--text-secondary)] xl:table-cell">
                         {row.created_at.slice(0, 16).replace("T", " ")}
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                           <Link
                             href={`/inspections/${row.id}`}
-                            className="inline-flex items-center gap-1 rounded border border-[#343944] bg-[#1c1f24] px-2 py-1 text-[11px] text-[#f4f4f5] hover:bg-[#282c34]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
                           >
                             <ExternalLink className="h-3 w-3" aria-hidden="true" />
                             Inspect
                           </Link>
                           <a
                             href={getReportDownloadUrl(row.id, "pdf")}
-                            className="inline-flex items-center gap-1 rounded border border-[#343944] bg-[#0c0d0f] px-2 py-1 text-[11px] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             <Download className="h-3 w-3" aria-hidden="true" />
                             PDF
                           </a>
                           <a
                             href={getReportDownloadUrl(row.id, "csv")}
-                            className="inline-flex items-center gap-1 rounded border border-[#343944] bg-[#0c0d0f] px-2 py-1 text-[11px] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             CSV
                           </a>
                           <a
                             href={getReportDownloadUrl(row.id, "json")}
-                            className="inline-flex items-center gap-1 rounded border border-[#343944] bg-[#0c0d0f] px-2 py-1 text-[11px] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             JSON
                           </a>
@@ -536,7 +544,7 @@ export function InspectionsManagerClient() {
                             type="button"
                             aria-label={`Delete inspection #${row.id}`}
                             onClick={() => void handleDelete(row.id)}
-                            className="inline-flex items-center rounded border border-[#343944] bg-[#0c0d0f] p-1 text-[#a1a1aa] hover:border-[#ef4444]/50 hover:text-[#f87171]"
+                            className="inline-flex items-center rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-1 text-[var(--text-secondary)] hover:border-[#ef4444]/50 hover:text-red-600 dark:text-[#f87171]"
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
                           </button>

@@ -50,7 +50,7 @@ export function VideoTimeline({
         </CardHeader>
         <CardContent>
           {chartData.length === 0 ? (
-            <p className="text-xs text-[#a1a1aa]">
+            <p className="text-xs text-[var(--text-secondary)]">
               No timestamped detections recorded in sampled frames.
             </p>
           ) : (
@@ -105,7 +105,7 @@ export function VideoTimeline({
         </CardHeader>
         <CardContent>
           {events.length === 0 ? (
-            <p className="text-xs text-[#a1a1aa]">No grouped events available.</p>
+            <p className="text-xs text-[var(--text-secondary)]">No grouped events available.</p>
           ) : (
             <div className="space-y-2">
               {events.map((ev) => (
@@ -113,15 +113,15 @@ export function VideoTimeline({
                   key={ev.group_id}
                   type="button"
                   onClick={() => onSeekTimestamp(ev.start_sec)}
-                  className="flex w-full items-center justify-between rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-left transition-colors hover:bg-[#1c1f24]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
+                  className="flex w-full items-center justify-between rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Clock className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                    <Clock className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
                     <div>
-                      <div className="text-xs font-medium text-[#f4f4f5]">
+                      <div className="text-xs font-medium text-[var(--text-primary)]">
                         Group #{ev.group_id} · <span className="font-mono">{ev.class_name}</span>
                       </div>
-                      <div className="font-mono text-[11px] text-[#a1a1aa] tabular-nums">
+                      <div className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
                         {formatTimestampSec(ev.start_sec)} → {formatTimestampSec(ev.end_sec)} · {ev.observation_count} frame obs.
                       </div>
                     </div>

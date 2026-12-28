@@ -48,7 +48,7 @@ export function SyncedVideoPlayer({
 
   return (
     <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-md border border-[#343944] bg-black">
+      <div className="relative overflow-hidden rounded-md border border-[var(--border-strong)] bg-black">
         <video
           ref={videoRef}
           controls
@@ -116,7 +116,7 @@ export function SyncedVideoPlayer({
       {videoError && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs text-[#fbbf24]"
+          className="flex items-start gap-2 rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs text-[var(--accent-text)]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{videoError}</span>

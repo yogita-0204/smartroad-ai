@@ -105,10 +105,10 @@ export function CitizenTrackClient() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f5]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
             Track Your Road Complaints
           </h1>
-          <p className="mt-1 text-sm text-[#a1a1aa]">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Follow only the complaints you submitted or supported — from crew dispatch to verified Before/After repair proof.
           </p>
         </div>
@@ -122,7 +122,7 @@ export function CitizenTrackClient() {
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="p-4 text-xs text-[#f87171]" role="alert">
+          <CardContent className="p-4 text-xs text-red-600 dark:text-[#f87171]" role="alert">
             {errorMsg}
           </CardContent>
         </Card>
@@ -150,7 +150,7 @@ export function CitizenTrackClient() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Ticket #20 or MG Road..."
-                className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-1.5 text-xs text-[#f4f4f5]"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
               />
               <Button type="submit" size="sm" variant="secondary">
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -160,9 +160,9 @@ export function CitizenTrackClient() {
           </CardHeader>
           <CardContent className="max-h-[540px] space-y-2 overflow-y-auto">
             {loading ? (
-              <div className="py-8 text-center text-xs text-[#a1a1aa]">Loading public queue...</div>
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">Loading public queue...</div>
             ) : tickets.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#a1a1aa]">
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
                 No public tickets found.
               </div>
             ) : (
@@ -176,21 +176,21 @@ export function CitizenTrackClient() {
                     onClick={() => void handleSelectTicket(t.id)}
                     className={`w-full rounded-lg border p-3 text-left text-xs transition-colors ${
                       isActive
-                        ? "border-[#fbbf24] bg-[#1c1f24]"
-                        : "border-[#282c34] bg-[#0c0d0f] hover:border-[#3f4552]"
+                        ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-[#f4f4f5]">
+                      <span className="font-mono font-semibold text-[var(--text-primary)]">
                         #{t.id} · {t.corridor_id || t.media_ref}
                       </span>
                       <Badge variant={isFixed ? "success" : "warning"}>
                         {isFixed ? "Fixed" : formatWorkOrderStatus(t.work_order_status)}
                       </Badge>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#a1a1aa]">
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                       <span>{t.chainage || "Road surface spot"}</span>
-                      <span className="inline-flex items-center gap-1 text-[#fbbf24]">
+                      <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
                         <Users className="h-3 w-3" aria-hidden="true" />
                         {t.citizen_report_count ?? 1} reported
                       </span>
@@ -206,7 +206,7 @@ export function CitizenTrackClient() {
         <div className="space-y-4 lg:col-span-7">
           {!selected ? (
             <Card>
-              <CardContent className="p-8 text-center text-xs text-[#a1a1aa]">
+              <CardContent className="p-8 text-center text-xs text-[var(--text-secondary)]">
                 Select any ticket on the left to inspect its live progress and proof photos.
               </CardContent>
             </Card>
@@ -244,34 +244,34 @@ export function CitizenTrackClient() {
                           className={`rounded-lg border p-3 text-xs ${
                             done
                               ? "border-[#10b981]/40 bg-[#10b981]/10"
-                              : "border-[#282c34] bg-[#0c0d0f] opacity-70"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] opacity-70"
                           }`}
                         >
-                          <div className="flex items-center gap-1.5 font-semibold text-[#f4f4f5]">
+                          <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                             {done ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />
                             ) : (
-                              <Clock className="h-3.5 w-3.5 text-[#71717a]" aria-hidden="true" />
+                              <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
                             )}
                             {st.label}
                           </div>
-                          <div className="mt-1 text-[11px] text-[#a1a1aa]">{st.desc}</div>
+                          <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{st.desc}</div>
                         </div>
                       );
                     })}
                   </div>
 
                   {selected.work_order && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3 text-xs">
-                      <div className="flex items-center gap-2 text-[#d4d4d8]">
-                        <HardHat className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs">
+                      <div className="flex items-center gap-2 text-[var(--text-primary)]">
+                        <HardHat className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
                         <span>
                           Assigned Crew: <strong>{selected.work_order.crew_name}</strong>
                           {selected.work_order.contractor_name ? ` (${selected.work_order.contractor_name})` : ""}
                         </span>
                       </div>
                       {selected.work_order.target_sla_date && (
-                        <span className="font-mono text-[11px] text-[#a1a1aa]">
+                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                           Target SLA: {selected.work_order.target_sla_date}
                         </span>
                       )}
@@ -282,7 +282,7 @@ export function CitizenTrackClient() {
                   {selected.inspection.has_after_image ? (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#f4f4f5]">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           Before vs After Repair Proof
                         </span>
                         {selected.inspection.after_scene_match !== null &&
@@ -299,14 +299,14 @@ export function CitizenTrackClient() {
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-medium text-[#a1a1aa]">
+                      <div className="text-xs font-medium text-[var(--text-secondary)]">
                         Reported Hazard Photo (Privacy Protected)
                       </div>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={getSourceMediaUrl(selected.inspection.id)}
                         alt={`Reported spot #${selected.inspection.id}`}
-                        className="max-h-72 w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] object-contain"
+                        className="max-h-72 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] object-contain"
                       />
                     </div>
                   )}
@@ -322,7 +322,7 @@ export function CitizenTrackClient() {
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {(selected.audit_timeline ?? []).length === 0 ? (
-                    <div className="flex items-center gap-2 text-[#a1a1aa]">
+                    <div className="flex items-center gap-2 text-[var(--text-secondary)]">
                       <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
                       Ticket #{selected.inspection.id} logged on{" "}
                       {formatLocalTimestamp(selected.inspection.created_at)}.
@@ -331,15 +331,15 @@ export function CitizenTrackClient() {
                     selected.audit_timeline!.map((ev) => (
                       <div
                         key={ev.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#282c34] bg-[#0c0d0f] px-3 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2"
                       >
                         <div>
-                          <span className="font-medium text-[#fbbf24]">
+                          <span className="font-medium text-[var(--accent-text)]">
                             {formatAuditAction(ev.action)}
                           </span>
-                          <span className="ml-2 text-[#d4d4d8]">by {ev.actor_name}</span>
+                          <span className="ml-2 text-[var(--text-primary)]">by {ev.actor_name}</span>
                         </div>
-                        <span className="font-mono text-[11px] text-[#71717a]">
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
                           {formatLocalTimestamp(ev.created_at)}
                         </span>
                       </div>

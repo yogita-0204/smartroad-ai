@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion, MotionConfig } from "framer-motion";
 import {
   BookOpenCheck,
   Compass,
@@ -24,6 +25,7 @@ import { getAuthMe, logoutUser } from "@/lib/api";
 import { formatRoleLabel } from "@/lib/vision-helpers";
 import type { UserAccount } from "@/types/api";
 import { LoginClient } from "@/components/auth/LoginClient";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 
 function RoadBrandMark() {
@@ -225,24 +227,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           key={item.href}
           href={item.href}
           className={cn(
-            "group flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]",
+            "group relative flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-solid)]",
             active
-              ? "bg-[#1c1f24] text-[#f4f4f5] border border-[#3f4552]"
-              : "text-[#a1a1aa] hover:bg-[#1c1f24]/55 hover:text-[#f4f4f5] border border-transparent"
+              ? "text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/65 hover:text-[var(--text-primary)]"
           )}
         >
+          {active && (
+            <motion.span
+              layoutId="sidebar-nav-active"
+              transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+              className="absolute inset-0 -z-10 rounded-lg border border-[#f59e0b]/40 bg-[var(--accent-soft)]"
+            />
+          )}
           <Icon
             className={cn(
               "mt-0.5 h-4 w-4 shrink-0 transition-colors",
               active
-                ? "text-[#fbbf24]"
-                : "text-[#71717a] group-hover:text-[#a1a1aa]"
+                ? "text-[var(--accent-text)]"
+                : "text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]"
             )}
             aria-hidden="true"
           />
           <div className="min-w-0">
             <div className="leading-snug font-medium">{item.label}</div>
-            <div className="truncate text-[11px] text-[#71717a]">{item.hint}</div>
+            <div className="truncate text-[11px] text-[var(--text-muted)]">{item.hint}</div>
           </div>
         </Link>
       );
@@ -251,7 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Unauthenticated state or /login route: show clean Role Gateway without leaking internal sidebar or municipal tables
   if (!authLoaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0c0d0f] text-xs text-[#a1a1aa]">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)]">
         Loading SmartRoad AI workspace...
       </div>
     );
@@ -259,27 +268,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!activeUser || pathname.startsWith("/login")) {
     return (
-      <div className="min-h-screen bg-[#0c0d0f] text-[#f4f4f5]">
-        <header className="sticky top-0 z-20 border-b border-[#282c34] bg-[#0c0d0f]/92 backdrop-blur">
-          <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
-          <div className="flex h-14 items-center justify-between px-4 sm:px-8">
-            <Link href="/login" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/12">
-                <RoadBrandMark />
-              </span>
-              <span className="font-display text-sm font-semibold text-[#f4f4f5]">
-                SmartRoad AI
-              </span>
-            </Link>
-            <span className="text-xs text-[#a1a1aa]">
-              Road Inspection &amp; Repair Command
-            </span>
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-[1200px] px-4 py-7 sm:px-8">
-          <LoginClient />
-        </main>
-      </div>
+      <MotionConfig reducedMotion="user" transition={{ type: "spring", duration: 0.35, bounce: 0 }}>
+        <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+          <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur">
+            <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
+            <div className="flex h-14 items-center justify-between px-4 sm:px-8">
+              <Link href="/login" className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#f59e0b]/40 bg-[var(--accent-soft)]">
+                  <RoadBrandMark />
+                </span>
+                <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                  SmartRoad AI
+                </span>
+              </Link>
+              <div className="flex items-center gap-3">
+                <span className="hidden text-xs text-[var(--text-secondary)] sm:inline">
+                  Road Inspection &amp; Repair Command
+                </span>
+                <ThemeToggle />
+              </div>
+            </div>
+          </header>
+          <main className="mx-auto w-full max-w-[1200px] px-4 py-7 sm:px-8">
+            <LoginClient />
+          </main>
+        </div>
+      </MotionConfig>
     );
   }
 
@@ -297,10 +311,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <RoadBrandMark />
           </div>
           <div>
-            <div className="font-display text-sm font-semibold tracking-tight text-[#f4f4f5]">
+            <div className="font-display text-sm font-semibold tracking-tight text-[var(--text-primary)]">
               SmartRoad AI
             </div>
-            <div className="text-[11px] text-[#a1a1aa]">
+            <div className="text-[11px] text-[var(--text-secondary)]">
               {role === "citizen"
                 ? "Citizen Portal"
                 : role === "field_crew"
@@ -313,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="Primary navigation" className="space-y-6">
           {role === "citizen" && (
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[var(--text-muted)]">
                 Citizen Services
               </div>
               {renderNavGroup(CITIZEN_NAV)}
@@ -322,7 +336,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {role === "field_crew" && (
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
+              <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[var(--text-muted)]">
                 Field Operations
               </div>
               {renderNavGroup(CREW_NAV)}
@@ -332,13 +346,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {role === "municipal_officer" && (
             <>
               <div className="space-y-1">
-                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[var(--text-muted)]">
                   Municipal Workflows
                 </div>
                 {renderNavGroup(OFFICER_WORKSPACE_NAV)}
               </div>
               <div className="space-y-1">
-                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#71717a]">
+                <div className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[var(--text-muted)]">
                   Records &amp; Dispatch
                 </div>
                 {renderNavGroup(OFFICER_ARCHIVE_NAV)}
@@ -348,8 +362,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="space-y-3 border-t border-[#282c34] px-2 pt-4">
-        <div className="text-[11px] leading-relaxed text-[#71717a]">
+      <div className="space-y-3 border-t border-[var(--border-subtle)] px-2 pt-4">
+        <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
           {role === "citizen"
             ? "Privacy-protected hazard reporting & repair tracking."
             : role === "field_crew"
@@ -359,7 +373,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={() => void handleSignOut()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-xs font-medium text-[#d4d4d8] transition-colors hover:border-[#fbbf24] hover:text-[#f4f4f5]"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Sign Out / Switch Role
@@ -377,96 +391,105 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : "Go to Municipal Dashboard";
 
   return (
-    <div className="min-h-screen bg-[#0c0d0f] text-[#f4f4f5]">
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#282c34] bg-[#101215] lg:block">
-        {navContent}
-      </aside>
+    <MotionConfig reducedMotion="user" transition={{ type: "spring", duration: 0.35, bounce: 0 }}>
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        {/* Desktop sidebar */}
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:block">
+          {navContent}
+        </aside>
 
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
+        {/* Mobile drawer */}
+        {mobileOpen && (
           <div
-            className="fixed inset-0 bg-black/65"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 w-64 border-r border-[#282c34] bg-[#101215]">
-            <div className="flex justify-end p-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="-mt-10 h-full">{navContent}</div>
-          </aside>
-        </div>
-      )}
-
-      {/* Main workspace */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        <header className="sticky top-0 z-20 border-b border-[#282c34] bg-[#0c0d0f]/92 backdrop-blur">
-          <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
-          <div className="flex h-14 items-center justify-between px-4 sm:px-8">
-            <div className="flex items-center gap-3">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="lg:hidden"
-                aria-label="Open navigation menu"
-                onClick={() => setMobileOpen(true)}
-              >
-                <Menu className="h-5 w-5" />
-              </Button>
-              <span className="font-display text-sm font-medium text-[#d4d4d8]">
-                {currentPageTitle}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#282c34] bg-[#141619] px-2.5 py-1 text-xs text-[#d4d4d8] transition-colors hover:border-[#f59e0b] hover:text-[#f4f4f5]"
-              >
-                <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
-                <span className="max-w-[180px] truncate">{activeUser.full_name}</span>
-                <span className="rounded bg-[#1c1f24] px-1.5 py-0.5 text-[10px] font-medium text-[#fbbf24]">
-                  {formatRoleLabel(activeUser.role)}
-                </span>
-              </Link>
-              {role === "municipal_officer" && (
-                <Link
-                  href="/system"
-                  className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[#a1a1aa] transition-colors hover:bg-[#1c1f24] hover:text-[#f4f4f5] sm:inline-flex"
+            className="fixed inset-0 z-50 flex lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+          >
+            <div
+              className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+              onClick={() => setMobileOpen(false)}
+            />
+            <aside className="relative z-10 w-64 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              <div className="flex justify-end p-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close navigation menu"
+                  onClick={() => setMobileOpen(false)}
                 >
-                  <span className="h-2 w-2 rounded-full bg-[#10b981] road-beacon" aria-hidden="true" />
-                  Model &amp; Manuals Ready
-                </Link>
-              )}
-            </div>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="-mt-10 h-full">{navContent}</div>
+            </aside>
           </div>
-        </header>
+        )}
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8 lg:py-8">
-          {routeAllowed ? (
-            children
-          ) : (
-            <div className="mx-auto max-w-lg rounded-xl border border-[#282c34] bg-[#141619] p-6 text-center space-y-4">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fbbf24]">
+        {/* Main workspace */}
+        <div className="flex min-h-screen flex-col lg:pl-64">
+          <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur">
+            <div className="h-[2px] w-full road-stripe-trim opacity-85" aria-hidden="true" />
+            <div className="flex h-14 items-center justify-between px-4 sm:px-8">
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden"
+                  aria-label="Open navigation menu"
+                  onClick={() => setMobileOpen(true)}
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+                <span className="font-display text-sm font-medium text-[var(--text-primary)]">
+                  {currentPageTitle}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+                <Link
+                  href="/login"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-solid)]"
+                >
+                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                  <span className="max-w-[160px] truncate">{activeUser.full_name}</span>
+                  <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-text)]">
+                    {formatRoleLabel(activeUser.role)}
+                  </span>
+                </Link>
+                {role === "municipal_officer" && (
+                  <Link
+                    href="/system"
+                    className="hidden items-center gap-2 rounded-md px-2.5 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] sm:inline-flex"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                    Model &amp; Manuals
+                  </Link>
+                )}
+              </div>
+            </div>
+          </header>
+
+          <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8 lg:py-8">
+            {routeAllowed ? (
+              <motion.div
+                key={pathname}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+              >
+                {children}
+              </motion.div>
+            ) : (
+            <div className="mx-auto max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center space-y-4">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[var(--accent-text)]">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
-              <h1 className="text-lg font-semibold text-[#f4f4f5]">
+              <h1 className="text-lg font-semibold text-[var(--text-primary)]">
                 Portal Restricted for {formatRoleLabel(activeUser.role)}
               </h1>
-              <p className="text-xs leading-relaxed text-[#a1a1aa]">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 You are signed in as <strong>{activeUser.full_name}</strong> ({formatRoleLabel(activeUser.role)}). Only features and records meant for your role are shown here.
               </p>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
@@ -478,7 +501,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex items-center rounded-md border border-[#282c34] bg-[#0c0d0f] px-4 py-2 text-xs font-medium text-[#d4d4d8] hover:border-[#fbbf24]"
+                  className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-solid)]"
                 >
                   Switch Role / Account
                 </Link>
@@ -488,5 +511,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
+    </MotionConfig>
   );
 }

@@ -19,7 +19,7 @@ export function BeforeAfterSlider({
 
   return (
     <div className="space-y-2.5">
-      <div className="relative overflow-hidden rounded-lg border border-[#282c34] bg-[#0c0d0f]">
+      <div className="relative overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
         {/* Base layer: After image */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -48,16 +48,16 @@ export function BeforeAfterSlider({
           style={{ left: `${splitPct}%` }}
         />
 
-        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[#282c34] bg-[#0c0d0f]/85 px-2 py-0.5 text-[11px] font-medium text-[#fbbf24]">
+        <span className="pointer-events-none absolute top-2 left-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/85 px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
           {beforeLabel}
         </span>
-        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[#282c34] bg-[#0c0d0f]/85 px-2 py-0.5 text-[11px] font-medium text-[#34d399]">
+        <span className="pointer-events-none absolute top-2 right-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/85 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-[#34d399]">
           {afterLabel}
         </span>
       </div>
 
-      <div className="flex items-center gap-3 text-xs text-[#a1a1aa]">
-        <label htmlFor="before-after-split" className="shrink-0 font-medium text-[#d4d4d8]">
+      <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
+        <label htmlFor="before-after-split" className="shrink-0 font-medium text-[var(--text-primary)]">
           Compare Before / After
         </label>
         <input
@@ -69,7 +69,7 @@ export function BeforeAfterSlider({
           onChange={(e) => setSplitPct(Number(e.target.value))}
           className="w-full accent-[#fbbf24]"
         />
-        <span className="w-10 shrink-0 text-right font-mono tabular-nums text-[#f4f4f5]">
+        <span className="w-10 shrink-0 text-right font-mono tabular-nums text-[var(--text-primary)]">
           {splitPct}%
         </span>
       </div>

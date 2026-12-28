@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   BookOpen,
@@ -174,10 +175,10 @@ export function MaintenanceAiClient() {
       {/* Clean Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#f4f4f5]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
             Maintenance Assistant
           </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#a1a1aa]">
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
             Ask repair procedure questions grounded in {manualCount} loaded road maintenance manuals (FHWA — Federal Highway Administration — India NRRDA/PMGSY rural roads handbook, plus any local SOPs). Every answer links to exact PDF pages, and declines if not covered.
           </p>
         </div>
@@ -208,13 +209,13 @@ export function MaintenanceAiClient() {
 
       {!loadingInit && sysInfo && !ragReady && (
         <Card className="border-[#f59e0b]/40">
-          <CardContent className="flex items-start gap-3 p-4 text-xs text-[#a1a1aa]">
+          <CardContent className="flex items-start gap-3 p-4 text-xs text-[var(--text-secondary)]">
             <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#fbbf24]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]"
               aria-hidden="true"
             />
             <div>
-              <p className="font-semibold text-[#f4f4f5]">
+              <p className="font-semibold text-[var(--text-primary)]">
                 Assistant is not fully ready yet
               </p>
               <p className="mt-1">
@@ -229,7 +230,7 @@ export function MaintenanceAiClient() {
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
           <CardContent
-            className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]"
+            className="flex items-center gap-2.5 p-4 text-xs text-red-600 dark:text-[#f87171]"
             role="alert"
           >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -242,32 +243,32 @@ export function MaintenanceAiClient() {
       {showHistory && (
         <section
           aria-label="Past maintenance questions"
-          className="rounded-xl border border-[#282c34] bg-[#141619] p-4"
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
         >
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-[#f4f4f5]">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Recent Questions ({history.length})
               </h2>
-              <p className="text-xs text-[#a1a1aa]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 Pick any previous question to view its answer and manual proof.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowHistory(false)}
-              className="rounded-md p-1 text-[#a1a1aa] hover:bg-[#1c1f24] hover:text-[#f4f4f5]"
+              className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
               aria-label="Close past questions"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
           {history.length === 0 ? (
-            <p className="py-3 text-xs text-[#a1a1aa]">
+            <p className="py-3 text-xs text-[var(--text-secondary)]">
               No saved questions yet. Ask one below.
             </p>
           ) : (
-            <div className="max-h-64 divide-y divide-[#282c34] overflow-y-auto rounded-lg border border-[#282c34] bg-[#0c0d0f]">
+            <div className="max-h-64 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
               {history.map((item) => {
                 const isSelected = activeItem?.id === item.id;
                 return (
@@ -279,15 +280,15 @@ export function MaintenanceAiClient() {
                       setHighlightedTag(null);
                       setShowHistory(false);
                     }}
-                    className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-[#1c1f24]/60 ${
-                      isSelected ? "bg-[#1c1f24]" : ""
+                    className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-elevated)]/60 ${
+                      isSelected ? "bg-[var(--bg-elevated)]" : ""
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-medium text-[#f4f4f5]">
+                      <div className="truncate text-xs font-medium text-[var(--text-primary)]">
                         {item.question}
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-[11px] text-[#71717a]">
+                      <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
                         <span>
                           {item.abstained
                             ? "Not found in manuals"
@@ -298,7 +299,7 @@ export function MaintenanceAiClient() {
                         )}
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-[#71717a]">
+                    <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
                       {item.created_at.slice(0, 10)}
                     </span>
                   </button>
@@ -332,7 +333,7 @@ export function MaintenanceAiClient() {
                 <div>
                   <label
                     htmlFor="rag-question-input"
-                    className="mb-2 block text-sm font-medium text-[#f4f4f5]"
+                    className="mb-2 block text-sm font-medium text-[var(--text-primary)]"
                   >
                     What would you like to ask the repair manuals?
                   </label>
@@ -344,7 +345,7 @@ export function MaintenanceAiClient() {
                     disabled={!(sysInfo?.rag.index_ready ?? false) || asking}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder="Example: How should crews patch deep asphalt potholes in wet conditions?"
-                    className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-4 py-3 text-sm leading-relaxed text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none disabled:opacity-50"
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none disabled:opacity-50"
                   />
                 </div>
 
@@ -354,30 +355,37 @@ export function MaintenanceAiClient() {
                     <div
                       role="group"
                       aria-label="Answer format"
-                      className="inline-flex items-center rounded-lg border border-[#282c34] bg-[#0c0d0f] p-1"
+                      className="relative inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setMode("qa")}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          mode === "qa"
-                            ? "bg-[#f59e0b] text-[#0c0d0f]"
-                            : "text-[#a1a1aa] hover:text-[#f4f4f5]"
-                        }`}
-                      >
-                        Quick Answer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMode("playbook")}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          mode === "playbook"
-                            ? "bg-[#f59e0b] text-[#0c0d0f]"
-                            : "text-[#a1a1aa] hover:text-[#f4f4f5]"
-                        }`}
-                      >
-                        Step-by-Step Repair Plan
-                      </button>
+                      {(
+                        [
+                          { id: "qa", label: "Quick Answer" },
+                          { id: "playbook", label: "Step-by-Step Repair Plan" },
+                        ] as const
+                      ).map((opt) => {
+                        const active = mode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setMode(opt.id)}
+                            className={`relative z-10 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                              active
+                                ? "text-[var(--accent-ink)]"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="rag-mode-tab"
+                                transition={{ type: "spring", duration: 0.38, bounce: 0 }}
+                                className="absolute inset-0 -z-10 rounded-md bg-[#f59e0b]"
+                              />
+                            )}
+                            {opt.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <button
@@ -385,8 +393,8 @@ export function MaintenanceAiClient() {
                       onClick={() => setShowOptions((v) => !v)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
                         showOptions || selectedInspectionId || selectedSourceId
-                          ? "border-[#fbbf24]/40 bg-[#f59e0b]/10 text-[#fbbf24]"
-                          : "border-[#282c34] bg-[#0c0d0f] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                          ? "border-[#fbbf24]/40 bg-[#f59e0b]/10 text-[var(--accent-text)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -415,11 +423,11 @@ export function MaintenanceAiClient() {
 
                 {/* Collapsible Context & Manual Scope (Hidden unless toggled!) */}
                 {showOptions && (
-                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#282c34] bg-[#0c0d0f] p-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 sm:grid-cols-2">
                     <div>
                       <label
                         htmlFor="rag-inspection-context"
-                        className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                        className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                       >
                         Attach a saved road inspection (optional)
                       </label>
@@ -431,7 +439,7 @@ export function MaintenanceAiClient() {
                             e.target.value ? Number(e.target.value) : null
                           )
                         }
-                        className="w-full rounded-md border border-[#282c34] bg-[#141619] px-3 py-2 text-xs text-[#f4f4f5]"
+                        className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
                       >
                         <option value="">None (general question)</option>
                         {inspections.map((insp) => (
@@ -445,7 +453,7 @@ export function MaintenanceAiClient() {
                     <div>
                       <label
                         htmlFor="rag-source-filter"
-                        className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                        className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                       >
                         Limit to one manual (optional)
                       </label>
@@ -453,7 +461,7 @@ export function MaintenanceAiClient() {
                         id="rag-source-filter"
                         value={selectedSourceId}
                         onChange={(e) => setSelectedSourceId(e.target.value)}
-                        className="w-full rounded-md border border-[#282c34] bg-[#141619] px-3 py-2 text-xs text-[#f4f4f5]"
+                        className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)]"
                       >
                         <option value="">
                           Search all {manualCount} manuals
@@ -469,14 +477,14 @@ export function MaintenanceAiClient() {
                 )}
 
                 {/* Compact Suggestion Pills */}
-                <div className="flex flex-wrap items-center gap-2 border-t border-[#282c34] pt-3">
-                  <span className="text-[11px] text-[#71717a]">Try:</span>
+                <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <span className="text-[11px] text-[var(--text-muted)]">Try:</span>
                   {QUICK_PROMPTS.map((item) => (
                     <button
                       key={item.label}
                       type="button"
                       onClick={() => setQuestion(item.query)}
-                      className="rounded-full border border-[#282c34] bg-[#0c0d0f] px-3 py-1 text-xs text-[#a1a1aa] transition-colors hover:border-[#fbbf24]/40 hover:text-[#f4f4f5]"
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-solid)]/40 hover:text-[var(--text-primary)]"
                     >
                       {item.label}
                     </button>
@@ -490,7 +498,7 @@ export function MaintenanceAiClient() {
           {activeItem ? (
             <Card>
               <CardContent className="p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#282c34] pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={activeItem.abstained ? "warning" : "success"}>
@@ -507,7 +515,7 @@ export function MaintenanceAiClient() {
                         </Badge>
                       )}
                     </div>
-                    <h2 className="text-base font-semibold leading-snug text-[#f4f4f5]">
+                    <h2 className="text-base font-semibold leading-snug text-[var(--text-primary)]">
                       {activeItem.question}
                     </h2>
                   </div>
@@ -519,7 +527,7 @@ export function MaintenanceAiClient() {
                       size="sm"
                       onClick={() => setShowSources((v) => !v)}
                     >
-                      <BookOpenCheck className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                      <BookOpenCheck className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
                       {showSources
                         ? "Hide Sources"
                         : `Verify in Manuals (${activeCitations.length})`}
@@ -528,7 +536,7 @@ export function MaintenanceAiClient() {
                 </div>
 
                 {activeItem.abstained ? (
-                  <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/10 p-4 text-sm leading-relaxed text-[#fbbf24]">
+                  <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/10 p-4 text-sm leading-relaxed text-[var(--accent-text)]">
                     <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                     <div>
                       <p className="font-medium">No matching rule found in loaded manuals</p>
@@ -545,21 +553,21 @@ export function MaintenanceAiClient() {
                   />
                 )}
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#282c34] pt-4 text-xs text-[#71717a]">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--text-muted)]">
                   <span className="inline-flex items-center gap-1.5">
                     {!activeItem.abstained && activeItem.grounding_verified !== false && (
                       <>
                         <ShieldCheck
-                          className="h-3.5 w-3.5 text-[#34d399]"
+                          className="h-3.5 w-3.5 text-emerald-700 dark:text-[#34d399]"
                           aria-hidden="true"
                         />
-                        <span className="text-[#a1a1aa]">
+                        <span className="text-[var(--text-secondary)]">
                           All citation tags match retrieved PDF pages
                         </span>
                       </>
                     )}
                     {!activeItem.abstained && activeItem.grounding_verified === false && (
-                      <span className="text-[#fbbf24]">
+                      <span className="text-[var(--accent-text)]">
                         Manual verification advised for inline tags
                       </span>
                     )}
@@ -571,15 +579,15 @@ export function MaintenanceAiClient() {
               </CardContent>
             </Card>
           ) : !loadingInit ? (
-            <div className="rounded-xl border border-dashed border-[#282c34] bg-[#141619]/50 p-10 text-center">
+            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-10 text-center">
               <BookOpenCheck
-                className="mx-auto h-7 w-7 text-[#fbbf24]"
+                className="mx-auto h-7 w-7 text-[var(--accent-text)]"
                 aria-hidden="true"
               />
-              <p className="mt-3 text-sm font-medium text-[#f4f4f5]">
+              <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
                 Ask your first maintenance question above
               </p>
-              <p className="mt-1 text-xs text-[#a1a1aa]">
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 Click any sample chip or type a repair question — manual page citations only open when you ask to verify them.
               </p>
             </div>
@@ -594,19 +602,19 @@ export function MaintenanceAiClient() {
           >
             <Card className="sticky top-20">
               <CardContent className="p-5">
-                <div className="flex items-start justify-between gap-2 border-b border-[#282c34] pb-3">
+                <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#f4f4f5]">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                       Verified Manual Pages ({activeCitations.length})
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#a1a1aa]">
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                       Exact excerpts from loaded PDFs used to write this answer.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowSources(false)}
-                    className="rounded-md p-1 text-[#a1a1aa] hover:bg-[#1c1f24] hover:text-[#f4f4f5]"
+                    className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                     aria-label="Close verified sources"
                   >
                     <X className="h-4 w-4" />
@@ -626,16 +634,16 @@ export function MaintenanceAiClient() {
                         id={`citation-card-${tag}`}
                         className={`rounded-lg border p-4 transition-colors ${
                           isHl
-                            ? "border-[#fbbf24] bg-[#1c1f24]"
-                            : "border-[#282c34] bg-[#0c0d0f]"
+                            ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="rounded bg-[#f59e0b]/15 px-2 py-0.5 font-mono text-xs font-medium text-[#fbbf24]">
+                            <span className="rounded bg-[#f59e0b]/15 px-2 py-0.5 font-mono text-xs font-medium text-[var(--accent-text)]">
                               {tag}
                             </span>
-                            <span className="text-xs font-medium text-[#d4d4d8]">
+                            <span className="text-xs font-medium text-[var(--text-primary)]">
                               Page {c.page_number ?? "?"}
                             </span>
                           </div>
@@ -644,7 +652,7 @@ export function MaintenanceAiClient() {
                               href={getRagDocumentPdfUrl(c.source_id, c.page_number)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-[#fbbf24] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
                             >
                               Open PDF
                               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -652,25 +660,25 @@ export function MaintenanceAiClient() {
                           )}
                         </div>
 
-                        <div className="mt-2 text-xs font-medium text-[#f4f4f5]">
+                        <div className="mt-2 text-xs font-medium text-[var(--text-primary)]">
                           {c.source_title ?? c.source_id ?? "Approved Manual"}
                         </div>
                         {c.section_heading && (
-                          <div className="mt-0.5 text-[11px] text-[#71717a]">
+                          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                             Section: {c.section_heading}
                           </div>
                         )}
 
                         {c.possible_table_flag && (
-                          <div className="mt-2 inline-flex items-center gap-1 rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[10px] text-[#fbbf24]">
+                          <div className="mt-2 inline-flex items-center gap-1 rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[10px] text-[var(--accent-text)]">
                             <Table2 className="h-3 w-3" aria-hidden="true" />
                             Source page contains a data table
                           </div>
                         )}
 
                         {c.snippet && (
-                          <div className="mt-2.5 space-y-1.5 rounded-md bg-[#141619] p-3">
-                            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#a1a1aa]">
+                          <div className="mt-2.5 space-y-1.5 rounded-md bg-[var(--bg-surface)] p-3">
+                            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)]">
                               {isExpanded && c.full_text ? c.full_text : c.snippet}
                             </p>
                             {c.full_text &&
@@ -683,7 +691,7 @@ export function MaintenanceAiClient() {
                                       [chunkKey]: !prev[chunkKey],
                                     }))
                                   }
-                                  className="text-xs font-medium text-[#fbbf24] hover:underline"
+                                  className="text-xs font-medium text-[var(--accent-text)] hover:underline"
                                 >
                                   {isExpanded
                                     ? "Show shorter excerpt"

@@ -298,10 +298,10 @@ export function VideoWorkspaceClient() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#f4f4f5]">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
             Video Inspection Workspace
           </h1>
-          <p className="mt-0.5 text-sm text-[#a1a1aa]">
+          <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
             Incremental OpenCV frame sampling, timestamped detections, and
             heuristic event review
           </p>
@@ -318,9 +318,9 @@ export function VideoWorkspaceClient() {
       {!loadingInit && health && !weightsReady && (
         <Card className="border-[#f59e0b]/40">
           <CardContent className="flex items-start gap-3 p-4">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#fbbf24]" aria-hidden="true" />
-            <div className="text-xs text-[#a1a1aa]">
-              <p className="font-semibold text-[#f4f4f5]">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+            <div className="text-xs text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">
                 Video inference is unavailable until{" "}
                 <span className="font-mono">models/best.pt</span> exists.
               </p>
@@ -339,7 +339,7 @@ export function VideoWorkspaceClient() {
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]" role="alert">
+          <CardContent className="flex items-center gap-2.5 p-4 text-xs text-red-600 dark:text-[#f87171]" role="alert">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </CardContent>
@@ -350,7 +350,7 @@ export function VideoWorkspaceClient() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Video className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
+              <Video className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
               Upload Short Road Clip (Synchronous CPU Processing)
             </CardTitle>
           </CardHeader>
@@ -360,7 +360,7 @@ export function VideoWorkspaceClient() {
                 <div>
                   <label
                     htmlFor="road-video-file"
-                    className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Video ({ALLOWED_VIDEO_EXTENSIONS.join(", ")}, max 200 MB)
                   </label>
@@ -372,13 +372,13 @@ export function VideoWorkspaceClient() {
                     onChange={(e) =>
                       handleFileChange(e.target.files?.[0] ?? null)
                     }
-                    className="block w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] file:mr-3 file:rounded file:border-0 file:bg-[#1c1f24] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[#f4f4f5] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="block w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] file:mr-3 file:rounded file:border-0 file:bg-[var(--bg-elevated)] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="sample-interval-select"
-                    className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Sample interval (seconds)
                   </label>
@@ -387,7 +387,7 @@ export function VideoWorkspaceClient() {
                     value={sampleInterval}
                     disabled={!weightsReady || processing}
                     onChange={(e) => setSampleInterval(Number(e.target.value))}
-                    className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] disabled:opacity-50"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] disabled:opacity-50"
                   >
                     <option value={0.25}>0.25 s (dense)</option>
                     <option value={0.5}>0.50 s (recommended)</option>
@@ -398,7 +398,7 @@ export function VideoWorkspaceClient() {
                 <div>
                   <label
                     htmlFor="video-inspector-note"
-                    className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Inspector note (optional)
                   </label>
@@ -411,7 +411,7 @@ export function VideoWorkspaceClient() {
                     disabled={!weightsReady || processing}
                     onChange={(e) => setUploadNote(e.target.value)}
                     placeholder="e.g., Ward 14 dashcam clip"
-                    className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] placeholder:text-[#71717a] disabled:opacity-50"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-50"
                   />
                 </div>
               </div>
@@ -425,7 +425,7 @@ export function VideoWorkspaceClient() {
                   onChange={(e) => setCorridorId(e.target.value)}
                   placeholder="Corridor (e.g., NH-48)"
                   aria-label="Corridor ID"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <input
                   id="vid-chainage"
@@ -436,7 +436,7 @@ export function VideoWorkspaceClient() {
                   onChange={(e) => setChainage(e.target.value)}
                   placeholder="Chainage (KM 12+400)"
                   aria-label="Chainage"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <input
                   id="vid-inspector-name"
@@ -447,7 +447,7 @@ export function VideoWorkspaceClient() {
                   onChange={(e) => setInspectorName(e.target.value)}
                   placeholder="Inspector name"
                   aria-label="Inspector name"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <select
                   id="vid-surface-condition"
@@ -456,7 +456,7 @@ export function VideoWorkspaceClient() {
                   disabled={!weightsReady || processing}
                   onChange={(e) => setSurfaceCondition(e.target.value)}
                   aria-label="Surface condition"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 >
                   <option value="">Surface condition...</option>
                   <option value="dry">Dry</option>
@@ -471,7 +471,7 @@ export function VideoWorkspaceClient() {
                   disabled={!weightsReady || processing}
                   onChange={(e) => setTriagePriority(e.target.value)}
                   aria-label="Crew triage priority"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] sm:col-span-2 lg:col-span-2"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] sm:col-span-2 lg:col-span-2"
                 >
                   <option value="">Triage queue...</option>
                   <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
@@ -479,13 +479,13 @@ export function VideoWorkspaceClient() {
                   <option value="Monitor">Monitor</option>
                 </select>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[#343944] bg-[#0c0d0f]/70 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)]/70 px-3 py-2">
                 <label
                   htmlFor="video-conf-threshold"
-                  className="text-xs font-medium text-[#a1a1aa]"
+                  className="text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Confidence threshold:{" "}
-                  <span className="font-mono text-[#fbbf24] tabular-nums">
+                  <span className="font-mono text-[var(--accent-text)] tabular-nums">
                     {confThreshold.toFixed(2)}
                   </span>
                 </label>
@@ -517,7 +517,7 @@ export function VideoWorkspaceClient() {
                     : "Process Video"}
                 </Button>
                 {processing && (
-                  <span className="text-xs text-[#a1a1aa]" role="status">
+                  <span className="text-xs text-[var(--text-secondary)]" role="status">
                     Processing frames one-by-one on CPU without buffering the
                     full video in RAM.
                   </span>
@@ -533,7 +533,7 @@ export function VideoWorkspaceClient() {
           </CardHeader>
           <CardContent>
             {history.length === 0 ? (
-              <p className="text-xs text-[#a1a1aa]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 No saved video inspections in SQLite yet.
               </p>
             ) : (
@@ -543,7 +543,7 @@ export function VideoWorkspaceClient() {
                 aria-label="Select saved video inspection"
                 value={detail?.inspection.id ?? ""}
                 onChange={(e) => void handleSelectHistory(e.target.value)}
-                className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
               >
                 <option value="">Choose a video inspection...</option>
                 {history.map((item) => (
@@ -569,8 +569,8 @@ export function VideoWorkspaceClient() {
           ].map(([k, v]) => (
             <Card key={k}>
               <CardContent className="p-3">
-                <div className="text-[11px] text-[#a1a1aa]">{k}</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-[#f4f4f5] tabular-nums">
+                <div className="text-[11px] text-[var(--text-secondary)]">{k}</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-[var(--text-primary)] tabular-nums">
                   {v}
                 </div>
               </CardContent>
@@ -609,7 +609,7 @@ export function VideoWorkspaceClient() {
                       onClick={() => void handleDeleteCurrent()}
                       aria-label="Delete inspection"
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-[#f87171]" aria-hidden="true" />
                       Delete
                     </Button>
                   </div>
@@ -626,7 +626,7 @@ export function VideoWorkspaceClient() {
                   onVideoError={setVideoError}
                 />
                 {metrics?.quality_warnings && metrics.quality_warnings.length > 0 && (
-                  <div className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs text-[#fbbf24]">
+                  <div className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs text-[var(--accent-text)]">
                     <div className="font-semibold">Frame Quality Advisory</div>
                     {metrics.quality_warnings.map((w, i) => (
                       <div key={i}>• {w}</div>
@@ -635,7 +635,7 @@ export function VideoWorkspaceClient() {
                 )}
                 {selectedPred?.evidence_ref && (
                   <div className="space-y-1.5">
-                    <div className="text-xs font-medium text-[#a1a1aa]">
+                    <div className="text-xs font-medium text-[var(--text-secondary)]">
                       Sampled Frame Evidence (Prediction #{selectedPred.id} at{" "}
                       <span className="font-mono">
                         {formatTimestampSec(selectedPred.timestamp_sec)}
@@ -649,7 +649,7 @@ export function VideoWorkspaceClient() {
                         selectedPred.evidence_ref
                       )}
                       alt={`Sampled frame evidence for prediction #${selectedPred.id}`}
-                      className="max-h-72 w-full rounded-md border border-[#343944] bg-[#0c0d0f] object-contain"
+                      className="max-h-72 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] object-contain"
                     />
                   </div>
                 )}
@@ -697,22 +697,22 @@ export function VideoWorkspaceClient() {
                   </Button>
                   <Link
                     href={`/guidance?inspectionId=${detail.inspection.id}`}
-                    className="text-xs text-[#fbbf24] hover:underline"
+                    className="text-xs text-[var(--accent-text)] hover:underline"
                   >
                     Open in Maintenance AI -&gt;
                   </Link>
                 </div>
                 {detail.latest_vlm && (
-                  <div className="rounded-md border border-[#fbbf24]/30 bg-[#0c0d0f] p-3 text-xs text-[#d4d4d8]">
-                    <div className="font-semibold text-[#f4f4f5]">
+                  <div className="rounded-md border border-[#fbbf24]/30 bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)]">
+                    <div className="font-semibold text-[var(--text-primary)]">
                       Visual Cue ({detail.latest_vlm.provider_used})
                     </div>
                     <p className="mt-1">{detail.latest_vlm.surface_assessment}</p>
                   </div>
                 )}
                 {detail.guidance_history[0] && (
-                  <div className="rounded-md border border-[#343944] bg-[#0c0d0f] p-3 text-xs">
-                    <div className="font-semibold text-[#f4f4f5]">Latest Playbook</div>
+                  <div className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-xs">
+                    <div className="font-semibold text-[var(--text-primary)]">Latest Playbook</div>
                     <FormattedRagAnswer text={detail.guidance_history[0].answer} />
                   </div>
                 )}
@@ -732,7 +732,7 @@ export function VideoWorkspaceClient() {
                   aria-label="Inspection notes"
                   value={inspectionNote}
                   onChange={(e) => setInspectionNote(e.target.value)}
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <div className="flex items-center gap-3">
                   <Button
@@ -746,7 +746,7 @@ export function VideoWorkspaceClient() {
                     {savingNote ? "Saving..." : "Save inspection"}
                   </Button>
                   {noteStatus && (
-                    <span className="text-xs text-[#34d399]" role="status">
+                    <span className="text-xs text-emerald-700 dark:text-[#34d399]" role="status">
                       {noteStatus}
                     </span>
                   )}
@@ -778,10 +778,10 @@ export function VideoWorkspaceClient() {
       ) : (
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-sm font-medium text-[#f4f4f5]">
+            <p className="text-sm font-medium text-[var(--text-primary)]">
               No video inspection active
             </p>
-            <p className="mt-1 text-xs text-[#a1a1aa]">
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
               {weightsReady
                 ? "Upload a short clip above or reopen a saved video inspection to review timestamped predictions."
                 : "Once models/best.pt is added, upload a short road clip to sample frames and review detections."}

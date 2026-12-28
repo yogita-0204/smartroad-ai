@@ -95,7 +95,7 @@ export function BoundingBoxCanvas({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[#a1a1aa]">
+        <span className="text-xs font-medium text-[var(--text-secondary)]">
           {viewMode === "draw"
             ? "Drag or touch-drag on road surface to mark a missed defect"
             : viewMode === "interactive"
@@ -113,7 +113,7 @@ export function BoundingBoxCanvas({
           >
             <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-          <span className="px-1 font-mono text-[11px] text-[#d4d4d8] tabular-nums">
+          <span className="px-1 font-mono text-[11px] text-[var(--text-primary)] tabular-nums">
             {zoom.toFixed(1)}x
           </span>
           <Button
@@ -181,9 +181,9 @@ export function BoundingBoxCanvas({
         </div>
       </div>
 
-      <div className="relative overflow-auto rounded-lg border border-[#343944] bg-[#0c0d0f]">
+      <div className="relative overflow-auto rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)]">
         {imgError ? (
-          <div className="flex h-80 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#a1a1aa]">
+          <div className="flex h-80 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[var(--text-secondary)]">
             <span>Unable to load inspection image from backend media route.</span>
             <Button type="button" size="sm" variant="secondary" onClick={() => setImgError(false)}>
               Retry load
@@ -357,9 +357,9 @@ export function BoundingBoxCanvas({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#a1a1aa]">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
         <span className="inline-flex items-center gap-1.5">
-          <Pointer className="h-3 w-3 text-[#fbbf24]" aria-hidden="true" />
+          <Pointer className="h-3 w-3 text-[var(--accent-text)]" aria-hidden="true" />
           Zoom up to 3.0x or touch-drag to capture missed hairline cracks
         </span>
         {(["confirmed", "pending", "uncertain", "rejected"] as const).map((k) => {

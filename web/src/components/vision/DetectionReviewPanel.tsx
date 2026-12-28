@@ -153,7 +153,7 @@ export function DetectionReviewPanel({
           <CardTitle>AI Predictions & Verification</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-xs text-[#a1a1aa]">
+          <p className="text-xs text-[var(--text-secondary)]">
             No AI predictions exceeded the confidence threshold for this media.
             You can mark any missed defects manually on the image canvas.
           </p>
@@ -223,7 +223,7 @@ export function DetectionReviewPanel({
               </div>
             )}
           </div>
-          <p className="text-[11px] text-[#a1a1aa]">
+          <p className="text-[11px] text-[var(--text-secondary)]">
             Clear detections (&gt;=55%) are pre-ticked — untick any doubtful box or click Approve Selected. Shortcuts:{" "}
             <span className="font-mono">C</span> Confirm, <span className="font-mono">R</span> Reject,{" "}
             <span className="font-mono">U</span> Uncertain, <span className="font-mono">J/K</span> Navigate.
@@ -241,8 +241,8 @@ export function DetectionReviewPanel({
                 key={pred.id}
                 className={`flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors ${
                   isActive
-                    ? "border-[#fbbf24] bg-[#1c1f24]"
-                    : "border-[#343944] bg-[#0c0d0f] hover:bg-[#1c1f24]/50"
+                    ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
+                    : "border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated)]/50"
                 }`}
               >
                 {onBulkReview && isPending && (
@@ -268,23 +268,23 @@ export function DetectionReviewPanel({
                   className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
                 >
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#f4f4f5]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                       <span className="font-mono">#{pred.id} {pred.class_name}</span>
                       {pred.corrected_class_name && (
-                        <span className="rounded bg-[#f59e0b]/15 px-1 font-mono text-[10px] text-[#fbbf24]">
+                        <span className="rounded bg-[#f59e0b]/15 px-1 font-mono text-[10px] text-[var(--accent-text)]">
                           -&gt; {pred.corrected_class_name}
                         </span>
                       )}
-                      <span className="font-normal text-[#a1a1aa]">
+                      <span className="font-normal text-[var(--text-secondary)]">
                         {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
                       </span>
                       {pred.track_id !== null && pred.track_id !== undefined && (
-                        <span className="font-mono text-[10px] text-[#a1a1aa]">
+                        <span className="font-mono text-[10px] text-[var(--text-secondary)]">
                           · Track #{pred.track_id}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[#a1a1aa] tabular-nums">
+                    <div className="mt-0.5 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
                       Conf {formatConfidencePercent(pred.confidence)}
                       {pred.calibrated_precision !== null &&
                         pred.calibrated_precision !== undefined && (
@@ -298,7 +298,7 @@ export function DetectionReviewPanel({
                         : ""}
                     </div>
                     {vlmNote && (
-                      <div className="mt-1 text-[10px] text-[#fbbf24]">
+                      <div className="mt-1 text-[10px] text-[var(--accent-text)]">
                         VLM: {vlmNote.agreement.replaceAll("_", " ")}
                         {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
                       </div>
@@ -323,7 +323,7 @@ export function DetectionReviewPanel({
                 <Badge variant={selectedTier.variant}>{selectedTier.label}</Badge>
               )}
             </div>
-            <p className="text-[11px] text-[#a1a1aa]">
+            <p className="text-[11px] text-[var(--text-secondary)]">
               Model: <span className="font-mono">{selected.model_name}</span> (
               <span className="font-mono">{selected.model_version}</span>)
             </p>
@@ -331,16 +331,16 @@ export function DetectionReviewPanel({
           <CardContent className="space-y-4">
             {selectedVlmNote && (
               <div className="rounded-md border border-[#fbbf24]/30 bg-[#f59e0b]/5 p-2.5 text-xs">
-                <div className="font-medium text-[#fbbf24]">
+                <div className="font-medium text-[var(--accent-text)]">
                   Advisory VLM Cue ({selectedVlmNote.agreement.replaceAll("_", " ")}
                   {selectedVlmNote.suggested_class
                     ? ` -> ${selectedVlmNote.suggested_class}`
                     : ""}
                   )
                 </div>
-                <p className="mt-1 text-[#d4d4d8]">{selectedVlmNote.rationale}</p>
+                <p className="mt-1 text-[var(--text-primary)]">{selectedVlmNote.rationale}</p>
                 {selectedVlmNote.visual_cues.length > 0 && (
-                  <p className="mt-1 font-mono text-[10px] text-[#a1a1aa]">
+                  <p className="mt-1 font-mono text-[10px] text-[var(--text-secondary)]">
                     Cues: {selectedVlmNote.visual_cues.join(", ")}
                   </p>
                 )}
@@ -383,7 +383,7 @@ export function DetectionReviewPanel({
             <div className="space-y-1.5">
               <label
                 htmlFor="review-class-override"
-                className="block text-xs font-medium text-[#a1a1aa]"
+                className="block text-xs font-medium text-[var(--text-secondary)]"
               >
                 Verified damage class (override only if YOLO misclassified)
               </label>
@@ -391,7 +391,7 @@ export function DetectionReviewPanel({
                 id="review-class-override"
                 value={draftCorrectedClass || selected.class_name}
                 onChange={(e) => setDraftCorrectedClass(e.target.value)}
-                className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] focus:border-[#fbbf24] focus:outline-none"
+                className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
               >
                 {Object.entries(DAMAGE_CLASS_DESCRIPTIONS).map(([code, desc]) => (
                   <option key={code} value={code}>
@@ -405,7 +405,7 @@ export function DetectionReviewPanel({
             <div className="space-y-1.5">
               <label
                 htmlFor="reviewer-note-input"
-                className="block text-xs font-medium text-[#a1a1aa]"
+                className="block text-xs font-medium text-[var(--text-secondary)]"
               >
                 Reviewer note
               </label>
@@ -417,7 +417,7 @@ export function DetectionReviewPanel({
                 value={draftNote}
                 onChange={(e) => setDraftNote(e.target.value)}
                 placeholder="Add field verification note (e.g., shadow artifact, edge spalling)..."
-                className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
+                className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
               />
             </div>
 
@@ -433,12 +433,12 @@ export function DetectionReviewPanel({
                 {saving ? "Saving..." : "Save note & review"}
               </Button>
               {saveMessage && (
-                <span className="text-xs text-[#34d399]" role="status">
+                <span className="text-xs text-emerald-700 dark:text-[#34d399]" role="status">
                   {saveMessage}
                 </span>
               )}
               {saveError && (
-                <span className="text-xs text-[#f87171]" role="alert">
+                <span className="text-xs text-red-600 dark:text-[#f87171]" role="alert">
                   {saveError}
                 </span>
               )}

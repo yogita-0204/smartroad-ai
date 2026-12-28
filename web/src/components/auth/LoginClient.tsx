@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
@@ -184,10 +185,10 @@ export function LoginClient() {
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-[#f4f4f5]">
+          <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
             Choose Your Operations Role
           </h2>
-          <p className="mt-0.5 text-xs text-[#a1a1aa]">
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Strict workspace isolation: Citizens only report &amp; track spots, Officers run audits &amp; manuals, Field Crews submit completed repairs.
           </p>
         </div>
@@ -197,8 +198,8 @@ export function LoginClient() {
         <Card className="border-[#10b981]/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-[#34d399]" aria-hidden="true" />
-              <span className="text-[#f4f4f5]">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />
+              <span className="text-[var(--text-primary)]">
                 Signed in as <strong>{currentUser.full_name}</strong> ({currentUser.contact_id})
               </span>
               <Badge variant="info">{formatRoleLabel(currentUser.role)}</Badge>
@@ -228,7 +229,7 @@ export function LoginClient() {
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="flex items-center gap-2 p-4 text-xs text-[#f87171]" role="alert">
+          <CardContent className="flex items-center gap-2 p-4 text-xs text-red-600 dark:text-[#f87171]" role="alert">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </CardContent>
@@ -237,35 +238,46 @@ export function LoginClient() {
 
       {/* Step 1: Role Portal Selector */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {PORTALS.map((portal) => {
+        {PORTALS.map((portal, idx) => {
           const Icon = portal.icon;
           const isSelected = portal.role === selectedPortal;
           return (
-            <button
+            <motion.button
               key={portal.role}
               type="button"
+              initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              transition={{ duration: 0.28, delay: idx * 0.08, ease: [0.2, 0, 0, 1] }}
+              whileTap={{ scale: 0.985 }}
               onClick={() => {
                 setSelectedPortal(portal.role);
                 setErrorMsg(null);
                 setCitizenMode("login");
               }}
-              className={`road-card-interactive rounded-xl border p-4 text-left ${
+              className={`relative rounded-xl border p-4 text-left transition-colors ${
                 isSelected
-                  ? "border-[#f59e0b] bg-[#1c1f24]"
-                  : "border-[#282c34] bg-[#141619] hover:border-[#343944]"
+                  ? "border-[#f59e0b] bg-[var(--bg-elevated)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
               }`}
             >
+              {isSelected && (
+                <motion.span
+                  layoutId="login-portal-ring"
+                  transition={{ type: "spring", duration: 0.38, bounce: 0 }}
+                  className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-[#f59e0b]"
+                />
+              )}
               <div className="flex items-center justify-between gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#282c34] bg-[#0c0d0f] text-[#fbbf24]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--accent-text)]">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <Badge variant={isSelected ? "info" : "neutral"}>
                   {isSelected ? "Selected Portal" : formatRoleLabel(portal.role)}
                 </Badge>
               </div>
-              <div className="mt-3 text-sm font-semibold text-[#f4f4f5]">{portal.title}</div>
-              <p className="mt-1 text-xs leading-relaxed text-[#a1a1aa]">{portal.subtitle}</p>
-            </button>
+              <div className="mt-3 text-sm font-semibold text-[var(--text-primary)]">{portal.title}</div>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{portal.subtitle}</p>
+            </motion.button>
           );
         })}
       </div>
@@ -276,7 +288,7 @@ export function LoginClient() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <ActiveIcon className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
+                <ActiveIcon className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
                 {selectedPortal === "citizen" && citizenMode === "register"
                   ? "Create Citizen Account"
                   : `Sign In — ${activeMeta.title}`}
@@ -290,7 +302,7 @@ export function LoginClient() {
                     className={`rounded-md px-3 py-1 font-medium ${
                       citizenMode === "login"
                         ? "bg-[#f59e0b] text-[#0c0d0f]"
-                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                        : "border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     Sign In
@@ -301,7 +313,7 @@ export function LoginClient() {
                     className={`rounded-md px-3 py-1 font-medium ${
                       citizenMode === "register"
                         ? "bg-[#f59e0b] text-[#0c0d0f]"
-                        : "border border-[#282c34] text-[#a1a1aa] hover:text-[#f4f4f5]"
+                        : "border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     New Citizen
@@ -317,7 +329,7 @@ export function LoginClient() {
               {selectedPortal === "citizen" && citizenMode === "register" && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="auth-full-name" className="mb-1 block text-xs text-[#d4d4d8]">
+                    <label htmlFor="auth-full-name" className="mb-1 block text-xs text-[var(--text-primary)]">
                       Full Name *
                     </label>
                     <input
@@ -328,11 +340,11 @@ export function LoginClient() {
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g., Priya Sharma"
-                      className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-ward" className="mb-1 block text-xs text-[#d4d4d8]">
+                    <label htmlFor="auth-ward" className="mb-1 block text-xs text-[var(--text-primary)]">
                       Ward / Locality (optional)
                     </label>
                     <input
@@ -341,14 +353,14 @@ export function LoginClient() {
                       value={wardCode}
                       onChange={(e) => setWardCode(e.target.value)}
                       placeholder="e.g., WARD-07"
-                      className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label htmlFor="auth-contact" className="mb-1 block text-xs text-[#d4d4d8]">
+                <label htmlFor="auth-contact" className="mb-1 block text-xs text-[var(--text-primary)]">
                   {selectedPortal === "citizen"
                     ? "Email or Phone ID *"
                     : selectedPortal === "municipal_officer"
@@ -362,12 +374,12 @@ export function LoginClient() {
                   value={contactId}
                   onChange={(e) => setContactId(e.target.value)}
                   placeholder={activeMeta.demoContact}
-                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
               </div>
 
               <div>
-                <label htmlFor="auth-password" className="mb-1 block text-xs text-[#d4d4d8]">
+                <label htmlFor="auth-password" className="mb-1 block text-xs text-[var(--text-primary)]">
                   Password *
                 </label>
                 <input
@@ -378,7 +390,7 @@ export function LoginClient() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full rounded-lg border border-[#282c34] bg-[#0c0d0f] px-3 py-2 text-sm text-[#f4f4f5]"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
                 />
               </div>
 
@@ -416,20 +428,20 @@ export function LoginClient() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            <ul className="space-y-2 text-[#d4d4d8]">
+            <ul className="space-y-2 text-[var(--text-primary)]">
               {activeMeta.features.map((feat) => (
                 <li
                   key={feat}
-                  className="flex items-start gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f] p-2.5"
+                  className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5"
                 >
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#34d399]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />
                   <span>{feat}</span>
                 </li>
               ))}
             </ul>
-            <div className="rounded-lg border border-[#282c34] bg-[#0c0d0f] p-3 text-[11px] text-[#a1a1aa]">
-              Demo credentials for <strong className="text-[#f4f4f5]">{activeMeta.demoName}</strong>:{" "}
-              <code className="text-[#fbbf24]">{activeMeta.demoContact}</code>
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-[11px] text-[var(--text-secondary)]">
+              Demo credentials for <strong className="text-[var(--text-primary)]">{activeMeta.demoName}</strong>:{" "}
+              <code className="text-[var(--accent-text)]">{activeMeta.demoContact}</code>
             </div>
           </CardContent>
         </Card>

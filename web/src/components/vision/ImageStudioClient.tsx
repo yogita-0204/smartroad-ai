@@ -352,10 +352,10 @@ export function ImageStudioClient() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#f4f4f5]">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
             Image Inspection Studio
           </h1>
-          <p className="mt-0.5 text-sm text-[#a1a1aa]">
+          <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
             Run calibrated ONNX/PyTorch road detection, audit false positives/negatives, and verify in SQLite
           </p>
         </div>
@@ -375,11 +375,11 @@ export function ImageStudioClient() {
         <Card className="border-[#f59e0b]/40">
           <CardContent className="flex items-start gap-3 p-4">
             <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#fbbf24]"
+              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]"
               aria-hidden="true"
             />
-            <div className="text-xs text-[#a1a1aa]">
-              <p className="font-semibold text-[#f4f4f5]">
+            <div className="text-xs text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">
                 AI detection is unavailable because{" "}
                 <span className="font-mono">models/best.pt</span> does not exist.
               </p>
@@ -396,7 +396,7 @@ export function ImageStudioClient() {
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
           <CardContent
-            className="flex items-center gap-2.5 p-4 text-xs text-[#f87171]"
+            className="flex items-center gap-2.5 p-4 text-xs text-red-600 dark:text-[#f87171]"
             role="alert"
           >
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -409,7 +409,7 @@ export function ImageStudioClient() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ImagePlus className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
+              <ImagePlus className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
               New Image Inspection
             </CardTitle>
           </CardHeader>
@@ -419,7 +419,7 @@ export function ImageStudioClient() {
                 <div>
                   <label
                     htmlFor="road-image-file"
-                    className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Road image(s) — single or multi-photo corridor batch (max 25 MB each)
                   </label>
@@ -430,13 +430,13 @@ export function ImageStudioClient() {
                     accept={ALLOWED_IMAGE_EXTENSIONS.join(",")}
                     disabled={!weightsReady || runningDetect}
                     onChange={(e) => handleFilesChange(e.target.files)}
-                    className="block w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] file:mr-3 file:rounded file:border-0 file:bg-[#1c1f24] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[#f4f4f5] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="block w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] file:mr-3 file:rounded file:border-0 file:bg-[var(--bg-elevated)] file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="initial-inspector-note"
-                    className="mb-1.5 block text-xs font-medium text-[#a1a1aa]"
+                    className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Initial inspector note (optional)
                   </label>
@@ -449,7 +449,7 @@ export function ImageStudioClient() {
                     disabled={!weightsReady || runningDetect}
                     onChange={(e) => setUploadNote(e.target.value)}
                     placeholder="e.g., Dry afternoon pass near drainage culvert"
-                    className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
               </div>
@@ -464,7 +464,7 @@ export function ImageStudioClient() {
                   onChange={(e) => setCorridorId(e.target.value)}
                   placeholder="Corridor (e.g., NH-48)"
                   aria-label="Corridor ID"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <input
                   id="img-chainage"
@@ -475,7 +475,7 @@ export function ImageStudioClient() {
                   onChange={(e) => setChainage(e.target.value)}
                   placeholder="Chainage (KM 12+400)"
                   aria-label="Chainage"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <input
                   id="img-inspector-name"
@@ -486,7 +486,7 @@ export function ImageStudioClient() {
                   onChange={(e) => setInspectorName(e.target.value)}
                   placeholder="Inspector name"
                   aria-label="Inspector name"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <select
                   id="img-surface-condition"
@@ -495,7 +495,7 @@ export function ImageStudioClient() {
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setSurfaceCondition(e.target.value)}
                   aria-label="Surface condition"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 >
                   <option value="">Surface condition...</option>
                   <option value="dry">Dry</option>
@@ -510,7 +510,7 @@ export function ImageStudioClient() {
                   disabled={!weightsReady || runningDetect}
                   onChange={(e) => setTriagePriority(e.target.value)}
                   aria-label="Crew triage priority"
-                  className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] sm:col-span-2 lg:col-span-2"
+                  className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] sm:col-span-2 lg:col-span-2"
                 >
                   <option value="">Triage queue...</option>
                   <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
@@ -519,14 +519,14 @@ export function ImageStudioClient() {
                 </select>
               </div>
 
-              <div className="space-y-2 rounded-md border border-[#343944] bg-[#0c0d0f]/70 px-3 py-2.5">
+              <div className="space-y-2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)]/70 px-3 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <label
                     htmlFor="image-conf-threshold"
-                    className="text-xs font-medium text-[#a1a1aa]"
+                    className="text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Confidence threshold:{" "}
-                    <span className="font-mono text-[#fbbf24] tabular-nums">
+                    <span className="font-mono text-[var(--accent-text)] tabular-nums">
                       {confThreshold.toFixed(2)}
                     </span>
                   </label>
@@ -543,7 +543,7 @@ export function ImageStudioClient() {
                     className="h-1.5 w-44 cursor-pointer accent-[#fbbf24] disabled:opacity-50"
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-4 border-t border-[#343944]/60 pt-2 text-xs text-[#d4d4d8]">
+                <div className="flex flex-wrap items-center gap-4 border-t border-[var(--border-strong)]/60 pt-2 text-xs text-[var(--text-primary)]">
                   <label className="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
@@ -602,7 +602,7 @@ export function ImageStudioClient() {
                         key={br.id}
                         type="button"
                         onClick={() => void handleSelectHistory(String(br.id))}
-                        className="rounded border border-[#343944] bg-[#0c0d0f] px-2 py-1 text-[#fbbf24] hover:border-[#fbbf24]"
+                        className="rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[var(--accent-text)] hover:border-[var(--accent-solid)]"
                       >
                         #{br.id} ({br.count} dets)
                       </button>
@@ -612,11 +612,7 @@ export function ImageStudioClient() {
               </div>
             </form>
             {runningDetect && (
-              <div className="mt-4 relative overflow-hidden rounded-lg border border-[#f59e0b]/45 bg-[#0c0d0f] px-4 py-3 text-xs text-[#fbbf24]">
-                <div
-                  aria-hidden="true"
-                  className="road-scanner-sweep pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-[#f59e0b]/25 to-[#f59e0b]/60"
-                />
+              <div className="mt-4 relative overflow-hidden rounded-lg border border-[#f59e0b]/45 bg-[var(--bg-elevated)] px-4 py-3 text-xs text-[var(--accent-text)]">
                 <span className="relative font-medium">
                   Running YOLO11n ONNX asphalt surface scan{batchProgress ? ` (${batchProgress})` : ""}...
                 </span>
@@ -631,14 +627,14 @@ export function ImageStudioClient() {
           </CardHeader>
           <CardContent className="space-y-2">
             {history.length === 0 ? (
-              <p className="text-xs text-[#a1a1aa]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 No saved image inspections in SQLite yet.
               </p>
             ) : (
               <>
                 <label
                   htmlFor="saved-image-select"
-                  className="block text-xs font-medium text-[#a1a1aa]"
+                  className="block text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Select inspection record
                 </label>
@@ -646,7 +642,7 @@ export function ImageStudioClient() {
                   id="saved-image-select"
                   value={detail?.inspection.id ?? ""}
                   onChange={(e) => void handleSelectHistory(e.target.value)}
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] focus:border-[#fbbf24] focus:outline-none"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent-solid)] focus:outline-none"
                 >
                   <option value="">Choose an inspection...</option>
                   {history.map((item) => (
@@ -676,7 +672,7 @@ export function ImageStudioClient() {
               >
                 <CardContent className="space-y-1.5 p-3.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#f4f4f5]">
+                    <span className="font-semibold text-[var(--text-primary)]">
                       Pre-Inference Road Quality Check
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
@@ -701,13 +697,13 @@ export function ImageStudioClient() {
                       </Badge>
                     </div>
                   </div>
-                  <div className="font-mono text-[11px] text-[#a1a1aa]">
+                  <div className="font-mono text-[11px] text-[var(--text-secondary)]">
                     {detail.quality?.width}x{detail.quality?.height} · BlurVar{" "}
                     {detail.quality?.blur_laplacian_var} · MeanLuma{" "}
                     {detail.quality?.mean_luma}/255
                   </div>
                   {(detail.quality?.warnings ?? []).map((w, i) => (
-                    <p key={i} className="text-[#fbbf24]">
+                    <p key={i} className="text-[var(--accent-text)]">
                       • {w}
                     </p>
                   ))}
@@ -720,7 +716,7 @@ export function ImageStudioClient() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>
                     Inspection #{detail.inspection.id} —{" "}
-                    <span className="font-mono text-xs text-[#a1a1aa]">
+                    <span className="font-mono text-xs text-[var(--text-secondary)]">
                       {detail.inspection.media_ref}
                     </span>
                   </CardTitle>
@@ -731,12 +727,12 @@ export function ImageStudioClient() {
                     onClick={() => void handleDeleteCurrentInspection()}
                     aria-label="Delete inspection"
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+                    <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-[#f87171]" aria-hidden="true" />
                     Delete
                   </Button>
                 </div>
                 {detail.duplicate_of_id && (
-                  <p className="text-[11px] text-[#fbbf24]">
+                  <p className="text-[11px] text-[var(--accent-text)]">
                     Duplicate upload note: identical media bytes already exist in Inspection #{detail.duplicate_of_id}.
                   </p>
                 )}
@@ -761,8 +757,8 @@ export function ImageStudioClient() {
                 />
 
                 {pendingManualBox && (
-                  <div className="rounded-md border border-[#34d399]/50 bg-[#0c0d0f] p-3.5 text-xs">
-                    <div className="font-semibold text-[#34d399]">
+                  <div className="rounded-md border border-[#34d399]/50 bg-[var(--bg-elevated)] p-3.5 text-xs">
+                    <div className="font-semibold text-emerald-700 dark:text-[#34d399]">
                       Save Human-Annotated Missed Defect [{pendingManualBox.join(", ")}]
                     </div>
                     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -770,7 +766,7 @@ export function ImageStudioClient() {
                         value={manualClass}
                         onChange={(e) => setManualClass(e.target.value)}
                         aria-label="Manual defect class"
-                        className="rounded-md border border-[#343944] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
+                        className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                       >
                         {Object.entries(DAMAGE_CLASS_DESCRIPTIONS).map(([k, v]) => (
                           <option key={k} value={k}>
@@ -783,7 +779,7 @@ export function ImageStudioClient() {
                         value={manualNote}
                         onChange={(e) => setManualNote(e.target.value)}
                         placeholder="Note on missed defect..."
-                        className="rounded-md border border-[#343944] bg-[#111a28] px-2.5 py-1.5 text-xs text-[#f4f4f5] sm:col-span-2"
+                        className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] sm:col-span-2"
                       />
                     </div>
                     <div className="mt-2 flex items-center gap-2">
@@ -808,20 +804,20 @@ export function ImageStudioClient() {
                 )}
 
                 {(detail.manual_observations ?? []).length > 0 && (
-                  <div className="space-y-1.5 border-t border-[#343944] pt-3">
-                    <div className="text-xs font-medium text-[#34d399]">
+                  <div className="space-y-1.5 border-t border-[var(--border-strong)] pt-3">
+                    <div className="text-xs font-medium text-emerald-700 dark:text-[#34d399]">
                       Inspector-Added Missed Defects ({detail.manual_observations!.length})
                     </div>
                     {detail.manual_observations!.map((m) => (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between rounded border border-[#343944] bg-[#0c0d0f] px-3 py-1.5 text-xs"
+                        className="flex items-center justify-between rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs"
                       >
                         <span>
-                          <span className="font-mono font-semibold text-[#34d399]">
+                          <span className="font-mono font-semibold text-emerald-700 dark:text-[#34d399]">
                             M{m.id} {m.class_name}
                           </span>{" "}
-                          <span className="text-[#a1a1aa]">
+                          <span className="text-[var(--text-secondary)]">
                             [{m.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
                             {m.note ? ` · ${m.note}` : ""}
                           </span>
@@ -830,7 +826,7 @@ export function ImageStudioClient() {
                           type="button"
                           aria-label={`Delete manual observation ${m.id}`}
                           onClick={() => void handleDeleteManualObservation(m.id)}
-                          className="text-[#a1a1aa] hover:text-[#f87171]"
+                          className="text-[var(--text-secondary)] hover:text-red-600 dark:text-[#f87171]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -845,11 +841,11 @@ export function ImageStudioClient() {
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
+                    <Sparkles className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
                     Opt-In Multimodal AI Second Opinion & Playbook
                   </CardTitle>
                 </div>
-                <p className="text-[11px] text-[#a1a1aa]">
+                <p className="text-[11px] text-[var(--text-secondary)]">
                   Clicking Second Opinion sends this image to your configured Gemini API key (advisory cues only). Playbook synthesizes FHWA manuals for confirmed defects.
                 </p>
               </CardHeader>
@@ -884,23 +880,23 @@ export function ImageStudioClient() {
                   </Button>
                   <Link
                     href={`/guidance?inspectionId=${detail.inspection.id}`}
-                    className="text-xs text-[#fbbf24] hover:underline"
+                    className="text-xs text-[var(--accent-text)] hover:underline"
                   >
                     Open in Maintenance AI -&gt;
                   </Link>
                 </div>
 
                 {detail.latest_vlm && (
-                  <div className="space-y-2 rounded-md border border-[#fbbf24]/30 bg-[#0c0d0f] p-3 text-xs">
+                  <div className="space-y-2 rounded-md border border-[#fbbf24]/30 bg-[var(--bg-elevated)] p-3 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#f4f4f5]">
+                      <span className="font-semibold text-[var(--text-primary)]">
                         Visual Second Opinion ({detail.latest_vlm.provider_used})
                       </span>
                       <Badge variant="info">Advisory</Badge>
                     </div>
-                    <p className="text-[#d4d4d8]">{detail.latest_vlm.surface_assessment}</p>
+                    <p className="text-[var(--text-primary)]">{detail.latest_vlm.surface_assessment}</p>
                     {detail.latest_vlm.potential_missed_distresses.length > 0 && (
-                      <div className="text-[#fbbf24]">
+                      <div className="text-[var(--accent-text)]">
                         Potential missed cues:{" "}
                         {detail.latest_vlm.potential_missed_distresses.join("; ")}
                       </div>
@@ -909,9 +905,9 @@ export function ImageStudioClient() {
                 )}
 
                 {latestPlaybook && (
-                  <div className="rounded-md border border-[#343944] bg-[#0c0d0f] p-3.5 text-xs">
+                  <div className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#f4f4f5]">
+                      <span className="font-semibold text-[var(--text-primary)]">
                         Latest Evidence-Linked Playbook
                       </span>
                       <Badge variant={latestPlaybook.abstained ? "warning" : "success"}>
@@ -931,7 +927,7 @@ export function ImageStudioClient() {
               <CardContent className="space-y-3">
                 <label
                   htmlFor="inspection-note-box"
-                  className="block text-xs font-medium text-[#a1a1aa]"
+                  className="block text-xs font-medium text-[var(--text-secondary)]"
                 >
                   Inspection-level notes (persisted in SQLite)
                 </label>
@@ -942,7 +938,7 @@ export function ImageStudioClient() {
                   value={inspectionNote}
                   onChange={(e) => setInspectionNote(e.target.value)}
                   placeholder="Record weather, lighting, road chainage, or follow-up notes..."
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5] placeholder:text-[#71717a] focus:border-[#fbbf24] focus:outline-none"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] focus:outline-none"
                 />
                 <div className="flex items-center gap-3">
                   <Button
@@ -956,7 +952,7 @@ export function ImageStudioClient() {
                     {savingNote ? "Saving..." : "Save inspection note"}
                   </Button>
                   {noteStatus && (
-                    <span className="text-xs text-[#34d399]" role="status">
+                    <span className="text-xs text-emerald-700 dark:text-[#34d399]" role="status">
                       {noteStatus}
                     </span>
                   )}
@@ -983,10 +979,10 @@ export function ImageStudioClient() {
       ) : (
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-sm font-medium text-[#f4f4f5]">
+            <p className="text-sm font-medium text-[var(--text-primary)]">
               No image inspection active
             </p>
-            <p className="mt-1 text-xs text-[#a1a1aa]">
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
               {weightsReady
                 ? "Upload a road image above or reopen a saved inspection to review bounding boxes."
                 : "Once models/best.pt is added, upload a road image here to inspect bounding boxes and verify predictions."}

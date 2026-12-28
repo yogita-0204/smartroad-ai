@@ -57,7 +57,7 @@ const PIPELINE_ROWS = [
     meaning: "Verified by an inspector as real road damage",
     barColor: "bg-[#10b981]",
     dotColor: "bg-[#10b981]",
-    textColor: "text-[#34d399]",
+    textColor: "text-emerald-700 dark:text-[#34d399]",
   },
   {
     key: "pending",
@@ -65,7 +65,7 @@ const PIPELINE_ROWS = [
     meaning: "AI flagged this box; awaiting inspector check",
     barColor: "bg-[#f59e0b]",
     dotColor: "bg-[#f59e0b]",
-    textColor: "text-[#fbbf24]",
+    textColor: "text-[var(--accent-text)]",
   },
   {
     key: "uncertain",
@@ -73,7 +73,7 @@ const PIPELINE_ROWS = [
     meaning: "Blurry, dusty, or borderline spot needing field check",
     barColor: "bg-[#f97316]",
     dotColor: "bg-[#f97316]",
-    textColor: "text-[#fb923c]",
+    textColor: "text-orange-700 dark:text-[#fb923c]",
   },
   {
     key: "rejected",
@@ -81,7 +81,7 @@ const PIPELINE_ROWS = [
     meaning: "Shadow, tar joint, or manhole wrongly flagged by AI",
     barColor: "bg-[#ef4444]",
     dotColor: "bg-[#ef4444]",
-    textColor: "text-[#f87171]",
+    textColor: "text-red-600 dark:text-[#f87171]",
   },
 ];
 
@@ -141,7 +141,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
           <div
             role="group"
             aria-label="Damage count source"
-            className="inline-flex shrink-0 items-center rounded-lg border border-[#282c34] bg-[#0c0d0f] p-1"
+            className="inline-flex shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1"
           >
             <Button
               type="button"
@@ -168,24 +168,24 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
           {!hasDetections ? (
             <div
               role="status"
-              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[#282c34] bg-[#0c0d0f]/70 px-6 text-center"
+              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-6 text-center"
             >
-              <p className="text-sm font-medium text-[#f4f4f5]">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
                 No road damage recorded yet
               </p>
-              <p className="mt-1 max-w-sm text-xs text-[#a1a1aa]">
+              <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
                 Upload a road photo or dashcam video above to see pothole and crack counts broken down here.
               </p>
             </div>
           ) : distView === "confirmed" && viewTotal === 0 ? (
             <div
               role="status"
-              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[#282c34] bg-[#0c0d0f]/70 px-6 text-center"
+              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-6 text-center"
             >
-              <p className="text-sm font-medium text-[#f4f4f5]">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
                 No confirmed defects yet
               </p>
-              <p className="mt-1 max-w-sm text-xs text-[#a1a1aa]">
+              <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
                 Switch to &ldquo;All AI Scans&rdquo; or confirm boxes inside an inspection to populate verified repair counts.
               </p>
             </div>
@@ -200,13 +200,13 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                     barCategoryGap="24%"
                   >
                     <CartesianGrid
-                      stroke="#282c34"
+                      stroke="var(--border-subtle)"
                       strokeDasharray="3 3"
                       horizontal={false}
                     />
                     <XAxis
                       type="number"
-                      stroke="#71717a"
+                      stroke="var(--text-muted)"
                       fontSize={12}
                       allowDecimals={false}
                       tickLine={false}
@@ -216,35 +216,35 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                       type="category"
                       dataKey="readable"
                       width={198}
-                      stroke="#d4d4d8"
-                      tick={{ fontSize: 12, fill: "#d4d4d8" }}
+                      stroke="var(--text-secondary)"
+                      tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
                       tickLine={false}
                       axisLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: "rgba(245, 158, 11, 0.06)" }}
+                      cursor={{ fill: "rgba(245, 158, 11, 0.08)" }}
                       contentStyle={{
-                        backgroundColor: "#101215",
-                        borderColor: "#3f4552",
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-strong)",
                         borderRadius: "8px",
-                        color: "#f4f4f5",
+                        color: "var(--text-primary)",
                         fontSize: "12px",
                       }}
-                      labelStyle={{ color: "#f4f4f5", fontWeight: 600, marginBottom: "2px" }}
-                      itemStyle={{ color: "#d4d4d8" }}
+                      labelStyle={{ color: "var(--text-primary)", fontWeight: 600, marginBottom: "2px" }}
+                      itemStyle={{ color: "var(--text-secondary)" }}
                       formatter={(value, _name, item) => [
                         `${value} detections`,
                         item.payload.shortDesc,
                       ]}
                     />
-                    <Bar dataKey="count" radius={[0, 6, 6, 0]} isAnimationActive={false}>
+                    <Bar dataKey="count" radius={[0, 6, 6, 0]} isAnimationActive={true}>
                       {chartData.map((entry) => (
                         <Cell key={entry.class_name} fill={entry.color} />
                       ))}
                       <LabelList
                         dataKey="count"
                         position="right"
-                        fill="#e4e4e7"
+                        fill="var(--text-primary)"
                         fontSize={12}
                       />
                     </Bar>
@@ -253,15 +253,15 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
               </div>
 
               {topDamage && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#282c34] bg-[#0c0d0f]/70 px-3.5 py-2.5 text-xs">
-                  <span className="text-[#a1a1aa]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3.5 py-2.5 text-xs">
+                  <span className="text-[var(--text-secondary)]">
                     Most frequent in this view:{" "}
-                    <strong className="text-[#f4f4f5]">{topDamage.readable}</strong>{" "}
+                    <strong className="text-[var(--text-primary)]">{topDamage.readable}</strong>{" "}
                     — {topDamage.count} of {viewTotal} ({topSharePct}%)
                   </span>
                   <Link
                     href={`/inspections?damage_class=${topDamage.class_name}`}
-                    className="inline-flex items-center gap-1 font-medium text-[#fbbf24] hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-text)] hover:underline"
                   >
                     Filter {topDamage.class_name}
                     <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -286,12 +286,12 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
           {reviewTotal === 0 ? (
             <div
               role="status"
-              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[#282c34] bg-[#0c0d0f]/70 px-6 text-center"
+              className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-6 text-center"
             >
-              <p className="text-sm font-medium text-[#f4f4f5]">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
                 No detections to review yet
               </p>
-              <p className="mt-1 max-w-xs text-xs text-[#a1a1aa]">
+              <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
                 Once AI scans an image or video, verification progress appears here.
               </p>
             </div>
@@ -299,14 +299,14 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
             <>
               {/* Proportional Stacked Bar */}
               <div>
-                <div className="mb-2 flex items-center justify-between text-xs text-[#a1a1aa]">
+                <div className="mb-2 flex items-center justify-between text-xs text-[var(--text-secondary)]">
                   <span>Total AI boxes tracked</span>
-                  <span className="font-mono font-medium text-[#f4f4f5] tabular-nums">
+                  <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
                     {reviewTotal.toLocaleString()} boxes
                   </span>
                 </div>
                 <div
-                  className="flex h-3 w-full overflow-hidden rounded-full bg-[#0c0d0f]"
+                  className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]"
                   role="img"
                   aria-label="Verification status proportions"
                 >
@@ -327,7 +327,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
               </div>
 
               {/* Clean Interactive Rows (largest-remainder rounding so percentages sum to 100%) */}
-              <div className="divide-y divide-[#282c34] rounded-lg border border-[#282c34] bg-[#0c0d0f]/50">
+              <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50">
                 {(() => {
                   const rawPcts = PIPELINE_ROWS.map((row) => {
                     const c = summary.review_status_counts[row.key] ?? 0;
@@ -351,7 +351,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                       <Link
                         key={row.key}
                         href={`/inspections?review_status=${row.key}`}
-                        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#1c1f24]/60"
+                        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-elevated)]/60"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -359,11 +359,11 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                               className={`h-2 w-2 shrink-0 rounded-full ${row.dotColor}`}
                               aria-hidden="true"
                             />
-                            <span className="text-xs font-medium text-[#f4f4f5]">
+                            <span className="text-xs font-medium text-[var(--text-primary)]">
                               {row.label}
                             </span>
                           </div>
-                          <div className="mt-0.5 truncate pl-4 text-[11px] text-[#a1a1aa]">
+                          <div className="mt-0.5 truncate pl-4 text-[11px] text-[var(--text-secondary)]">
                             {row.meaning}
                           </div>
                         </div>
@@ -371,7 +371,7 @@ export function DashboardCharts({ summary }: { summary: DashboardSummary }) {
                           <div className={`text-sm font-semibold ${row.textColor}`}>
                             {count}
                           </div>
-                          <div className="text-[11px] text-[#71717a]">{pct}%</div>
+                          <div className="text-[11px] text-[var(--text-muted)]">{pct}%</div>
                         </div>
                       </Link>
                     );

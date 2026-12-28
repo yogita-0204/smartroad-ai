@@ -253,13 +253,13 @@ export function InspectionDetailClient({
     return (
       <Card className="border-[#ef4444]/40">
         <CardContent className="space-y-3 p-5">
-          <div className="flex items-center gap-2 text-sm text-[#f87171]">
+          <div className="flex items-center gap-2 text-sm text-red-600 dark:text-[#f87171]">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
           <Link
             href="/inspections"
-            className="inline-flex items-center gap-1.5 text-xs text-[#fbbf24] hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-text)] hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to inspections
@@ -286,20 +286,20 @@ export function InspectionDetailClient({
         <div>
           <Link
             href={isCrewView ? "/crew" : "/inspections"}
-            className="mb-1 inline-flex items-center gap-1 text-xs text-[#a1a1aa] hover:text-[#f4f4f5]"
+            className="mb-1 inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {isCrewView ? "Back to Assigned Jobs" : "Inspections"}
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-[#f4f4f5]">
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
               {isCrewView
                 ? `Work Order Reference #${detail.inspection.id}`
                 : `Inspection #${detail.inspection.id}`}
             </h1>
             <Badge variant="info">{detail.inspection.media_type}</Badge>
             {isCrewView && <Badge variant="warning">Field Crew Read-Only</Badge>}
-            <span className="font-mono text-xs text-[#a1a1aa]">
+            <span className="font-mono text-xs text-[var(--text-secondary)]">
               {detail.inspection.media_ref}
             </span>
           </div>
@@ -337,14 +337,14 @@ export function InspectionDetailClient({
             </Button>
             <a
               href={getReportDownloadUrl(inspectionId, "csv")}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#343944] bg-[#1c1f24] px-2.5 text-xs font-medium text-[#f4f4f5] hover:bg-[#282c34]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               CSV
             </a>
             <a
               href={getReportDownloadUrl(inspectionId, "json")}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#343944] bg-[#1c1f24] px-2.5 text-xs font-medium text-[#f4f4f5] hover:bg-[#282c34]"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               JSON
@@ -364,7 +364,7 @@ export function InspectionDetailClient({
               onClick={() => void handleDeleteInspection()}
               aria-label="Delete inspection"
             >
-              <Trash2 className="h-3.5 w-3.5 text-[#f87171]" aria-hidden="true" />
+              <Trash2 className="h-3.5 w-3.5 text-red-600 dark:text-[#f87171]" aria-hidden="true" />
             </Button>
           </div>
         )}
@@ -372,7 +372,7 @@ export function InspectionDetailClient({
 
       {errorMsg && (
         <Card className="border-[#ef4444]/40">
-          <CardContent className="flex items-center gap-2 p-3 text-xs text-[#f87171]" role="alert">
+          <CardContent className="flex items-center gap-2 p-3 text-xs text-red-600 dark:text-[#f87171]" role="alert">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
           </CardContent>
@@ -422,7 +422,7 @@ export function InspectionDetailClient({
                         selectedPred.evidence_ref
                       )}
                       alt={`Frame evidence for prediction #${selectedPred.id}`}
-                      className="max-h-72 w-full rounded-md border border-[#343944] bg-[#0c0d0f] object-contain"
+                      className="max-h-72 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] object-contain"
                     />
                   )}
                 </>
@@ -443,15 +443,15 @@ export function InspectionDetailClient({
                     altText={`Inspection #${inspectionId}`}
                   />
                   {pendingManualBox && !isCrewView && (
-                    <div className="rounded-md border border-[#34d399]/50 bg-[#0c0d0f] p-3 text-xs">
-                      <div className="font-semibold text-[#34d399]">
+                    <div className="rounded-md border border-[#34d399]/50 bg-[var(--bg-elevated)] p-3 text-xs">
+                      <div className="font-semibold text-emerald-700 dark:text-[#34d399]">
                         Add Missed Defect [{pendingManualBox.join(", ")}]
                       </div>
                       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <select
                           value={manualClass}
                           onChange={(e) => setManualClass(e.target.value)}
-                          className="rounded border border-[#343944] bg-[#111a28] px-2 py-1.5 text-xs text-[#f4f4f5]"
+                          className="rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
                         >
                           {Object.entries(DAMAGE_CLASS_DESCRIPTIONS).map(([k, v]) => (
                             <option key={k} value={k}>
@@ -464,7 +464,7 @@ export function InspectionDetailClient({
                           value={manualNote}
                           onChange={(e) => setManualNote(e.target.value)}
                           placeholder="Optional note..."
-                          className="rounded border border-[#343944] bg-[#111a28] px-2 py-1.5 text-xs text-[#f4f4f5] sm:col-span-2"
+                          className="rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)] sm:col-span-2"
                         />
                       </div>
                       <div className="mt-2 flex items-center gap-2">
@@ -489,20 +489,20 @@ export function InspectionDetailClient({
                 </>
               )}
               {(detail.manual_observations ?? []).length > 0 && (
-                <div className="space-y-1.5 border-t border-[#343944] pt-3">
-                  <div className="text-xs font-medium text-[#34d399]">
+                <div className="space-y-1.5 border-t border-[var(--border-strong)] pt-3">
+                  <div className="text-xs font-medium text-emerald-700 dark:text-[#34d399]">
                     Inspector-Added Missed Defects ({detail.manual_observations!.length})
                   </div>
                   {detail.manual_observations!.map((m) => (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between rounded border border-[#343944] bg-[#0c0d0f] px-3 py-1.5 text-xs"
+                      className="flex items-center justify-between rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs"
                     >
                       <span>
-                        <span className="font-mono font-semibold text-[#34d399]">
+                        <span className="font-mono font-semibold text-emerald-700 dark:text-[#34d399]">
                           M{m.id} {m.class_name}
                         </span>{" "}
-                        <span className="text-[#a1a1aa]">
+                        <span className="text-[var(--text-secondary)]">
                           [{m.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
                           {m.note ? ` · ${m.note}` : ""}
                         </span>
@@ -511,7 +511,7 @@ export function InspectionDetailClient({
                         type="button"
                         aria-label={`Delete manual observation ${m.id}`}
                         onClick={() => void handleDeleteManualObs(m.id)}
-                        className="text-[#a1a1aa] hover:text-[#f87171]"
+                        className="text-[var(--text-secondary)] hover:text-red-600 dark:text-[#f87171]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -531,9 +531,9 @@ export function InspectionDetailClient({
           )}
 
           {detail.exif?.has_exif && (
-            <Card className="border-[#343944]">
-              <CardContent className="space-y-1 p-3.5 text-xs text-[#a1a1aa]">
-                <div className="font-semibold text-[#f4f4f5]">
+            <Card className="border-[var(--border-strong)]">
+              <CardContent className="space-y-1 p-3.5 text-xs text-[var(--text-secondary)]">
+                <div className="font-semibold text-[var(--text-primary)]">
                   Extracted Camera EXIF Telemetry (Stripped from Stored Media Copy)
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
@@ -552,7 +552,7 @@ export function InspectionDetailClient({
                     )}
                 </div>
                 {detail.exif.gps_scope_note && (
-                  <p className="text-[11px] text-[#fbbf24]">
+                  <p className="text-[11px] text-[var(--accent-text)]">
                     {detail.exif.gps_scope_note}
                   </p>
                 )}
@@ -568,17 +568,17 @@ export function InspectionDetailClient({
                   <Badge variant="info">{detail.latest_vlm.provider_used}</Badge>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-2 text-xs text-[#d4d4d8]">
+              <CardContent className="space-y-2 text-xs text-[var(--text-primary)]">
                 <p>{detail.latest_vlm.surface_assessment}</p>
                 {detail.latest_vlm.potential_missed_distresses.length > 0 && (
-                  <p className="text-[#fbbf24]">
+                  <p className="text-[var(--accent-text)]">
                     Potential missed cues:{" "}
                     {detail.latest_vlm.potential_missed_distresses.join("; ")}
                   </p>
                 )}
                 {detail.latest_vlm.suggested_rag_questions?.length > 0 && (
                   <div className="space-y-1 pt-1">
-                    <div className="text-[11px] font-medium text-[#a1a1aa]">
+                    <div className="text-[11px] font-medium text-[var(--text-secondary)]">
                       Suggested Maintenance AI Follow-ups:
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -586,7 +586,7 @@ export function InspectionDetailClient({
                         <Link
                           key={i}
                           href={`/guidance?inspectionId=${detail.inspection.id}&q=${encodeURIComponent(sq)}`}
-                          className="rounded border border-[#343944] bg-[#0c0d0f] px-2 py-1 text-[11px] text-[#fbbf24] hover:border-[#fbbf24]"
+                          className="rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--accent-text)] hover:border-[var(--accent-solid)]"
                         >
                           {sq}
                         </Link>
@@ -594,7 +594,7 @@ export function InspectionDetailClient({
                     </div>
                   </div>
                 )}
-                <p className="text-[11px] text-[#71717a]">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   {detail.latest_vlm.advisory_notice}
                 </p>
               </CardContent>
@@ -616,7 +616,7 @@ export function InspectionDetailClient({
                     onChange={(e) => setCorridorDraft(e.target.value)}
                     placeholder="Corridor (e.g., NH-48)"
                     aria-label="Corridor ID"
-                    className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
+                    className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                   />
                   <input
                     id="detail-chainage"
@@ -626,7 +626,7 @@ export function InspectionDetailClient({
                     onChange={(e) => setChainageDraft(e.target.value)}
                     placeholder="Chainage (e.g., KM 12+400)"
                     aria-label="Chainage"
-                    className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
+                    className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                   />
                   <select
                     id="detail-surface"
@@ -634,7 +634,7 @@ export function InspectionDetailClient({
                     value={surfaceDraft}
                     onChange={(e) => setSurfaceDraft(e.target.value)}
                     aria-label="Surface condition"
-                    className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
+                    className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     <option value="">Surface condition...</option>
                     <option value="dry">Dry</option>
@@ -648,7 +648,7 @@ export function InspectionDetailClient({
                     value={triageDraft}
                     onChange={(e) => setTriageDraft(e.target.value)}
                     aria-label="Crew triage priority"
-                    className="min-w-0 rounded-md border border-[#343944] bg-[#0c0d0f] px-2.5 py-1.5 text-xs text-[#f4f4f5]"
+                    className="min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                   >
                     <option value="">Triage queue...</option>
                     <option value="Immediate Safety Hazard">Immediate Safety Hazard</option>
@@ -665,7 +665,7 @@ export function InspectionDetailClient({
                   aria-label="Inspection notes"
                   value={noteDraft}
                   onChange={(e) => setNoteDraft(e.target.value)}
-                  className="w-full rounded-md border border-[#343944] bg-[#0c0d0f] px-3 py-2 text-xs text-[#f4f4f5]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
                 />
                 <div className="flex items-center gap-3">
                   <Button
@@ -679,7 +679,7 @@ export function InspectionDetailClient({
                     {savingNote ? "Saving..." : "Save field metadata & note"}
                   </Button>
                   {noteMsg && (
-                    <span className="text-xs text-[#34d399]" role="status">
+                    <span className="text-xs text-emerald-700 dark:text-[#34d399]" role="status">
                       {noteMsg}
                     </span>
                   )}
@@ -697,7 +697,7 @@ export function InspectionDetailClient({
                   </CardTitle>
                   <Link
                     href={`/guidance?inspectionId=${detail.inspection.id}`}
-                    className="text-xs text-[#fbbf24] hover:underline"
+                    className="text-xs text-[var(--accent-text)] hover:underline"
                   >
                     Open in Maintenance AI -&gt;
                   </Link>
@@ -705,7 +705,7 @@ export function InspectionDetailClient({
               </CardHeader>
               <CardContent className="space-y-3">
                 {detail.guidance_history.length === 0 ? (
-                  <p className="text-xs text-[#a1a1aa]">
+                  <p className="text-xs text-[var(--text-secondary)]">
                     No maintenance queries linked to this inspection yet. Click
                     Generate Playbook above or visit Maintenance AI.
                   </p>
@@ -713,10 +713,10 @@ export function InspectionDetailClient({
                   detail.guidance_history.map((g) => (
                     <div
                       key={g.id}
-                      className="rounded-md border border-[#343944] bg-[#0c0d0f] p-3.5"
+                      className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#f4f4f5]">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
                           {g.question}
                         </span>
                         <Badge variant={g.abstained ? "warning" : "success"}>
@@ -725,7 +725,7 @@ export function InspectionDetailClient({
                       </div>
                       <FormattedRagAnswer text={g.answer} showCopy={true} />
                       {g.citations && g.citations.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#343944] pt-2">
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--border-strong)] pt-2">
                           {g.citations.map((c, ci) => (
                             <a
                               key={ci}
@@ -736,7 +736,7 @@ export function InspectionDetailClient({
                               }
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-[#343944] bg-[#111a28] px-2 py-0.5 text-[10px] text-[#fbbf24] hover:border-[#fbbf24]"
+                              className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--accent-text)] hover:border-[var(--accent-solid)]"
                             >
                               {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number}
                               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -759,15 +759,15 @@ export function InspectionDetailClient({
                 <CardTitle>Reported Defects Summary ({detail.predictions.length})</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-xs">
-                <p className="text-[#a1a1aa]">
+                <p className="text-[var(--text-secondary)]">
                   Reference bounding boxes flagged for field crew verification. Upload completed work proof from{" "}
-                  <Link href="/crew" className="text-[#fbbf24] hover:underline">
+                  <Link href="/crew" className="text-[var(--accent-text)] hover:underline">
                     Assigned Jobs
                   </Link>
                   .
                 </p>
                 {detail.predictions.length === 0 ? (
-                  <p className="text-[#71717a]">No AI defect boxes logged.</p>
+                  <p className="text-[var(--text-muted)]">No AI defect boxes logged.</p>
                 ) : (
                   <div className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
                     {detail.predictions.map((p) => (
@@ -777,11 +777,11 @@ export function InspectionDetailClient({
                         onClick={() => setSelectedPredId(p.id)}
                         className={`flex w-full items-center justify-between rounded border px-3 py-2 text-left transition-colors ${
                           selectedPredId === p.id
-                            ? "border-[#fbbf24] bg-[#1c1f24]"
-                            : "border-[#282c34] bg-[#0c0d0f] hover:border-[#3f4552]"
+                            ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]"
                         }`}
                       >
-                        <span className="font-mono text-[#f4f4f5]">
+                        <span className="font-mono text-[var(--text-primary)]">
                           #{p.id} {p.corrected_class_name || p.class_name} ·{" "}
                           {DAMAGE_CLASS_DESCRIPTIONS[p.corrected_class_name || p.class_name] ?? "Damage"}
                         </span>
