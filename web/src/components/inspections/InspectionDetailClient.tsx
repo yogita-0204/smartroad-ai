@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   BookOpenCheck,
   Download,
-  ExternalLink,
   Loader2,
   Save,
   Sparkles,
@@ -17,13 +17,13 @@ import {
 import {
   addManualObservation,
   bulkUpdateDetectionReviews,
+  deleteDetection,
   deleteInspection,
   deleteManualObservation,
   generateInspectionPlaybook,
   getAuthMe,
   getEvidenceMediaUrl,
   getInspectionDetail,
-  getRagDocumentPdfUrl,
   getReportDownloadUrl,
   getSourceMediaUrl,
   runVlmVerification,
@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
+import { RagPagePreviewModal } from "@/components/rag/RagPagePreviewModal";
 import { BoundingBoxCanvas } from "@/components/vision/BoundingBoxCanvas";
 import { DetectionReviewPanel } from "@/components/vision/DetectionReviewPanel";
 import { MunicipalWorkPlanCard } from "@/components/inspections/MunicipalWorkPlanCard";
@@ -72,6 +73,11 @@ export function InspectionDetailClient({
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [pagePreview, setPagePreview] = useState<{
+    sourceId: string;
+    pageNumber: number;
+    snippet?: string | null;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,6 +124,15 @@ export function InspectionDetailClient({
     );
     const refreshed = await getInspectionDetail(inspectionId);
     setDetail(refreshed);
+  }
+
+  async function handleDeletePrediction(predictionId: number) {
+    await deleteDetection(inspectionId, predictionId);
+    const refreshed = await getInspectionDetail(inspectionId);
+    setDetail(refreshed);
+    if (selectedPredId === predictionId) {
+      setSelectedPredId(refreshed.predictions[0]?.id ?? null);
+    }
   }
 
   async function handleSaveManualBox() {
@@ -731,22 +746,25 @@ export function InspectionDetailClient({
                       <FormattedRagAnswer text={g.answer} showCopy={true} />
                       {g.citations && g.citations.length > 0 && (
                         <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[var(--border-strong)] pt-2">
-                          {g.citations.map((c, ci) => (
-                            <a
-                              key={ci}
-                              href={
-                                c.source_id
-                                  ? getRagDocumentPdfUrl(c.source_id, c.page_number)
-                                  : "#"
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--accent-text)] hover:border-[var(--accent-solid)]"
-                            >
-                              {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number}
-                              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
-                            </a>
-                          ))}
+                          {g.citations.map((c, ci) =>
+                            c.source_id ? (
+                              <button
+                                key={ci}
+                                type="button"
+                                onClick={() =>
+                                  setPagePreview({
+                                    sourceId: c.source_id!,
+                                    pageNumber: c.page_number ?? 1,
+                                    snippet: c.snippet ?? c.full_text ?? null,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--accent-text)] hover:border-[var(--accent-solid)]"
+                              >
+                                <BookOpen className="h-2.5 w-2.5" aria-hidden="true" />
+                                {c.evidence_tag ?? `E${ci + 1}`}: {c.source_id} p.{c.page_number ?? 1}
+                              </button>
+                            ) : null
+                          )}
                         </div>
                       )}
                     </div>
@@ -816,10 +834,18 @@ export function InspectionDetailClient({
                 }
               }}
               onSaveReview={handleSaveReview}
+              onDeletePrediction={handleDeletePrediction}
               onBulkReview={handleBulkReview}
             />
           )}
         </div>
+
+        <RagPagePreviewModal
+          sourceId={pagePreview?.sourceId ?? null}
+          pageNumber={pagePreview?.pageNumber}
+          snippetHighlight={pagePreview?.snippet}
+          onClose={() => setPagePreview(null)}
+        />
 
         {detail.work_plan && (
           <div className="xl:col-span-12">

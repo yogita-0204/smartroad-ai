@@ -7,6 +7,7 @@ import type {
   ManualObservation,
   MunicipalRateCard,
   RagAskResponse,
+  RagDocumentPagePreview,
   ReviewStatus,
   SystemInfo,
   UserAccount,
@@ -21,6 +22,7 @@ export interface InspectionFilterParams {
   damageClass?: "" | "D00" | "D10" | "D20" | "D40";
   reviewStatus?: "" | ReviewStatus;
   repairStatus?: "" | "open" | "resolved";
+  citizenOnly?: boolean;
   dateFrom?: string;
   dateTo?: string;
   limit?: number;
@@ -50,6 +52,7 @@ export function buildInspectionFilterQuery(
   if (filters.damageClass) params.set("damage_class", filters.damageClass);
   if (filters.reviewStatus) params.set("review_status", filters.reviewStatus);
   if (filters.repairStatus) params.set("repair_status", filters.repairStatus);
+  if (filters.citizenOnly) params.set("citizen_only", "true");
   if (filters.dateFrom) params.set("date_from", filters.dateFrom);
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   return params.toString();
@@ -218,6 +221,16 @@ export function updateDetectionReview(
         corrected_class_name: correctedClassName || null,
       }),
     }
+  );
+}
+
+export function deleteDetection(
+  inspectionId: number,
+  predictionId: number
+): Promise<{ deleted: boolean; inspection_id: number; prediction_id: number }> {
+  return fetchJson<{ deleted: boolean; inspection_id: number; prediction_id: number }>(
+    `/inspections/${inspectionId}/detections/${predictionId}`,
+    { method: "DELETE" }
   );
 }
 
@@ -454,6 +467,15 @@ export function getReportDownloadUrl(
   format: "pdf" | "csv" | "json"
 ): string {
   return `${API_BASE}/reports/${inspectionId}?format=${format}`;
+}
+
+export function getRagDocumentPage(
+  sourceId: string,
+  pageNumber = 1
+): Promise<RagDocumentPagePreview> {
+  return fetchJson<RagDocumentPagePreview>(
+    `/rag/documents/${encodeURIComponent(sourceId)}/page/${Math.max(1, pageNumber)}`
+  );
 }
 
 export function getRagDocumentPdfUrl(

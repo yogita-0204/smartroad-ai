@@ -59,6 +59,7 @@ export function CitizenTrackClient() {
   const [selected, setSelected] = useState<InspectionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [imgError, setImgError] = useState(false);
 
   const loadList = useCallback(
     async (query = "", preferId: number | null = urlTicketId) => {
@@ -101,6 +102,7 @@ export function CitizenTrackClient() {
 
   async function handleSelectTicket(id: number) {
     setErrorMsg(null);
+    setImgError(false);
     if (typeof window !== "undefined") {
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set("id", String(id));
@@ -347,6 +349,12 @@ export function CitizenTrackClient() {
                     </div>
                   )}
 
+                  {!selected.work_order && selected.inspection.repair_status !== "resolved" && (
+                    <div className="rounded-lg border border-[#f59e0b]/35 bg-[var(--accent-soft)] p-3 text-xs text-[var(--accent-text)]">
+                      Waiting for Municipal Officer to inspect this photo, confirm damage severity, and assign a repair crew.
+                    </div>
+                  )}
+
                   {selected.inspection.has_after_image ? (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -367,12 +375,22 @@ export function CitizenTrackClient() {
                       <div className="text-xs font-medium text-[var(--text-secondary)]">
                         Reported Hazard Photo (Privacy Protected)
                       </div>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={getSourceMediaUrl(selected.inspection.id)}
-                        alt={`Reported spot #${selected.inspection.id}`}
-                        className="max-h-72 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] object-contain"
-                      />
+                      {imgError ? (
+                        <div className="flex h-44 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-center text-xs text-[var(--text-secondary)]">
+                          <span>Could not display ticket photo yet. Click Refresh Photo to retry.</span>
+                          <Button type="button" size="sm" variant="secondary" onClick={() => setImgError(false)}>
+                            Refresh Photo
+                          </Button>
+                        </div>
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={getSourceMediaUrl(selected.inspection.id)}
+                          alt={`Reported spot #${selected.inspection.id}`}
+                          onError={() => setImgError(true)}
+                          className="max-h-72 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] object-contain"
+                        />
+                      )}
                     </div>
                   )}
                 </CardContent>

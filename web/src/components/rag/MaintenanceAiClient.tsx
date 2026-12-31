@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   BookOpen,
   BookOpenCheck,
-  ExternalLink,
   History,
   Loader2,
   Send,
@@ -18,7 +17,6 @@ import {
 } from "lucide-react";
 import {
   askRag,
-  getRagDocumentPdfUrl,
   getRagHistory,
   getSystemInfo,
   listInspections,
@@ -33,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FormattedRagAnswer } from "@/components/rag/FormattedRagAnswer";
+import { RagPagePreviewModal } from "@/components/rag/RagPagePreviewModal";
 
 const QUICK_PROMPTS = [
   {
@@ -73,6 +72,11 @@ export function MaintenanceAiClient() {
   const [showOptions, setShowOptions] = useState(false);
   const [highlightedTag, setHighlightedTag] = useState<string | null>(null);
   const [expandedChunks, setExpandedChunks] = useState<Record<string, boolean>>({});
+  const [pagePreview, setPagePreview] = useState<{
+    sourceId: string;
+    pageNumber: number;
+    snippet?: string | null;
+  } | null>(null);
 
   const [selectedInspectionId, setSelectedInspectionId] = useState<number | null>(null);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("");
@@ -647,15 +651,20 @@ export function MaintenanceAiClient() {
                             </span>
                           </div>
                           {c.source_id && (
-                            <a
-                              href={getRagDocumentPdfUrl(c.source_id, c.page_number)}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPagePreview({
+                                  sourceId: c.source_id!,
+                                  pageNumber: c.page_number ?? 1,
+                                  snippet: c.snippet ?? c.full_text ?? null,
+                                })
+                              }
                               className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
                             >
-                              Open PDF
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
+                              <BookOpen className="h-3 w-3" aria-hidden="true" />
+                              View Manual Page
+                            </button>
                           )}
                         </div>
 
@@ -708,6 +717,13 @@ export function MaintenanceAiClient() {
           </aside>
         )}
       </div>
+
+      <RagPagePreviewModal
+        sourceId={pagePreview?.sourceId ?? null}
+        pageNumber={pagePreview?.pageNumber}
+        snippetHighlight={pagePreview?.snippet}
+        onClose={() => setPagePreview(null)}
+      />
     </div>
   );
 }

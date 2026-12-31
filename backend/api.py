@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -13,6 +14,8 @@ import uuid
 from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
+
+import pymupdf as fitz
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
@@ -105,6 +108,7 @@ from inspection.reports import (
 from rag.config import DEFAULT_GEMINI_MODEL, DEFAULT_MIN_SIMILARITY, EMBEDDING_MODEL_NAME, RagPaths
 from rag.document_registry import load_registry, register_custom_sop_pdf
 from rag.generator import RagRateLimitError, RagUpstreamError, answer_question
+from rag.ingest import _normalize_page_text
 from rag.retriever import FaissRetriever, build_or_load_index
 from rag.vlm import verify_inspection_with_vlm
 
@@ -1477,6 +1481,47 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             )
         return out
 
+    @app.get("/rag/documents/{source_id}/page/{page_number}")
+    def get_rag_source_page_preview(
+        source_id: str,
+        page_number: int,
+        request: Request,
+    ) -> dict:
+        """Render a single PDF page in-app (PNG + extracted text) so citations never trigger downloads."""
+        _require_role(request, ("municipal_officer",))
+        docs = load_registry(svc.rag_paths)
+        meta = docs.get(source_id)
+        if meta is None:
+            raise HTTPException(status_code=404, detail="Document source not registered.")
+        docs_root = svc.rag_paths.docs_dir.resolve()
+        resolved = (docs_root / meta.local_filename).resolve()
+        if docs_root not in resolved.parents or not resolved.is_file():
+            raise HTTPException(status_code=404, detail="Registered PDF file not found.")
+        try:
+            with fitz.open(resolved) as doc:
+                total_pages = len(doc)
+                if total_pages <= 0:
+                    raise HTTPException(status_code=404, detail="PDF has no pages.")
+                safe_page = max(1, min(int(page_number), total_pages))
+                page = doc[safe_page - 1]
+                page_text = _normalize_page_text(page.get_text("text") or "")
+                pix = page.get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
+                png_b64 = base64.b64encode(pix.tobytes("png")).decode("ascii")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Unable to render PDF page: {exc}") from exc
+        return {
+            "source_id": meta.source_id,
+            "source_title": meta.title,
+            "identifier": meta.identifier,
+            "edition": meta.edition,
+            "page_number": safe_page,
+            "total_pages": total_pages,
+            "text": page_text,
+            "image_data_url": f"data:image/png;base64,{png_b64}",
+        }
+
     @app.get("/rag/documents/{source_id}/pdf")
     def get_rag_source_pdf(source_id: str, request: Request) -> FileResponse:
         _require_role(request, ("municipal_officer",))
@@ -1561,6 +1606,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             default=None, pattern="^(pending|confirmed|rejected|uncertain)$"
         ),
         repair_status: str | None = Query(default=None, pattern="^(open|resolved)$"),
+        citizen_only: bool = Query(default=False),
         date_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
         date_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     ) -> list[InspectionSummaryOut]:
@@ -1571,6 +1617,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             damage_class=damage_class,
             review_status=review_status,
             repair_status=repair_status,
+            citizen_only=citizen_only,
             date_from=date_from,
             date_to=date_to,
             limit=limit,
@@ -2120,6 +2167,18 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "status": clean_status,
             "corrected_class_name": clean_cls,
         }
+
+    @app.delete("/inspections/{inspection_id}/detections/{detection_id}")
+    def remove_detection_prediction(
+        inspection_id: int,
+        detection_id: int,
+        request: Request,
+    ) -> dict:
+        _require_role(request, ("municipal_officer",))
+        ok = svc.store.delete_prediction(inspection_id=inspection_id, prediction_id=detection_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Inspection or detection not found.")
+        return {"deleted": True, "inspection_id": inspection_id, "prediction_id": detection_id}
 
     @app.post("/inspections/{inspection_id}/manual-observations", response_model=ManualObservationOut)
     def create_manual_observation(

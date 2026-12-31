@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, BookOpenCheck, Loader2, Save, Sparkles, Trash2, Upload, Video } from "lucide-react";
 import {
   bulkUpdateDetectionReviews,
+  deleteDetection,
   deleteInspection,
   detectVideo,
   generateInspectionPlaybook,
@@ -202,6 +203,17 @@ export function VideoWorkspaceClient() {
     const refreshed = await getInspectionDetail(detail.inspection.id);
     setDetail(refreshed);
     if (refreshed.heuristic_events) setEvents(refreshed.heuristic_events);
+  }
+
+  async function handleDeletePrediction(predictionId: number) {
+    if (!detail) return;
+    await deleteDetection(detail.inspection.id, predictionId);
+    const refreshed = await getInspectionDetail(detail.inspection.id);
+    setDetail(refreshed);
+    if (refreshed.heuristic_events) setEvents(refreshed.heuristic_events);
+    if (selectedPredId === predictionId) {
+      setSelectedPredId(refreshed.predictions[0]?.id ?? null);
+    }
   }
 
   async function handleBulkReview(
@@ -761,6 +773,7 @@ export function VideoWorkspaceClient() {
               vlm={detail.latest_vlm}
               onSelectPrediction={handleSelectPrediction}
               onSaveReview={handleSaveReview}
+              onDeletePrediction={handleDeletePrediction}
               onBulkReview={handleBulkReview}
             />
           </div>

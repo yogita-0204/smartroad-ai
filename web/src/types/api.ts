@@ -413,6 +413,17 @@ export interface RagAskResponse {
   mode?: string;
 }
 
+export interface RagDocumentPagePreview {
+  source_id: string;
+  source_title: string;
+  identifier: string;
+  edition: string;
+  page_number: number;
+  total_pages: number;
+  text: string;
+  image_data_url: string;
+}
+
 export interface SystemDocumentInfo {
   source_id: string;
   title: string;

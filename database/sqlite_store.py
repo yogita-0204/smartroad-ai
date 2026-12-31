@@ -719,6 +719,25 @@ class InspectionStore:
             )
             return cur.rowcount > 0
 
+    def delete_prediction(self, inspection_id: int, prediction_id: int) -> bool:
+        """Delete an AI detection and its linked human review row permanently."""
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM predictions WHERE id = ? AND inspection_id = ?",
+                (prediction_id, inspection_id),
+            ).fetchone()
+            if exists is None:
+                return False
+            conn.execute(
+                "DELETE FROM reviews WHERE prediction_id = ?",
+                (prediction_id,),
+            )
+            cur = conn.execute(
+                "DELETE FROM predictions WHERE id = ? AND inspection_id = ?",
+                (prediction_id, inspection_id),
+            )
+            return cur.rowcount > 0
+
     def update_review(
         self,
         inspection_id: int,
@@ -1386,8 +1405,8 @@ class InspectionStore:
                 WHERE COALESCE(i.spam_status, 'clean') != 'spam_rejected'
                 GROUP BY i.id
                 ORDER BY (CASE WHEN COALESCE(i.repair_status, 'open') = 'open' THEN 0 ELSE 1 END) ASC,
-                         COALESCE(i.citizen_report_count, 1) DESC,
-                         i.id DESC
+                         i.id DESC,
+                         COALESCE(i.citizen_report_count, 1) DESC
                 LIMIT ?
                 """,
                 (recent_limit,),
@@ -1495,6 +1514,7 @@ class InspectionStore:
         spam_status: str | None = None,
         work_order_status: str | None = None,
         exclude_spam_rejected: bool = False,
+        citizen_only: bool = False,
     ) -> list[dict]:
         """Search and filter inspections with normalized #ID matching, escaped LIKE, and repair lifecycle."""
         where_clauses: list[str] = []
@@ -1502,6 +1522,10 @@ class InspectionStore:
 
         if exclude_spam_rejected:
             where_clauses.append("COALESCE(i.spam_status, 'clean') != 'spam_rejected'")
+        if citizen_only:
+            where_clauses.append(
+                "(COALESCE(i.triage_priority, '') = 'Citizen Report' OR EXISTS (SELECT 1 FROM citizen_reports cr WHERE cr.inspection_id = i.id))"
+            )
         if spam_status is not None:
             where_clauses.append("COALESCE(i.spam_status, 'clean') = ?")
             params.append(spam_status)

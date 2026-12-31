@@ -105,6 +105,9 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                               <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-primary)]">
                                 {isVideo ? "Video" : "Photo"}
                               </span>
+                              {(row.triage_priority === "Citizen Report" || (row.citizen_report_count ?? 1) > 1) && (
+                                <Badge variant="warning">Citizen Complaint</Badge>
+                              )}
                             </div>
                             <div className="mt-0.5 max-w-[170px] truncate text-[11px] text-[var(--text-secondary)] xl:max-w-[240px]">
                               {row.media_ref}
@@ -184,7 +187,9 @@ export function RecentInspectionsPanel({ summary }: { summary: DashboardSummary 
                           href={`/inspections/${row.id}`}
                           className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-solid)]/60 hover:text-[var(--accent-text)]"
                         >
-                          Open & Review
+                          {row.work_order_status === "none" && row.repair_status !== "resolved"
+                            ? "Review & Assign"
+                            : "Open & Review"}
                           <ArrowRight className="h-3 w-3" aria-hidden="true" />
                         </Link>
                       </td>

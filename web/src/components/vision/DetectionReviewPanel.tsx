@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, HelpCircle, Save, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, HelpCircle, Save, Trash2, X } from "lucide-react";
 import {
   DAMAGE_CLASS_DESCRIPTIONS,
   formatConfidencePercent,
@@ -26,11 +26,26 @@ interface DetectionReviewPanelProps {
     note: string,
     correctedClassName?: string | null
   ) => Promise<void>;
+  onDeletePrediction?: (predictionId: number) => Promise<void>;
   onBulkReview?: (
     status: ReviewStatus,
     opts?: { minConfidence?: number; maxConfidence?: number; predictionIds?: number[] }
   ) => Promise<void>;
 }
+
+const REVIEW_SORT_ORDER: Record<ReviewStatus, number> = {
+  pending: 0,
+  uncertain: 1,
+  confirmed: 2,
+  rejected: 3,
+};
+
+const GROUP_HEADINGS: Record<ReviewStatus, string> = {
+  pending: "Pending Review",
+  uncertain: "Marked Uncertain",
+  confirmed: "Confirmed (Moved Below)",
+  rejected: "Rejected",
+};
 
 export function DetectionReviewPanel({
   predictions,
@@ -38,16 +53,28 @@ export function DetectionReviewPanel({
   vlm,
   onSelectPrediction,
   onSaveReview,
+  onDeletePrediction,
   onBulkReview,
 }: DetectionReviewPanelProps) {
+  const sortedPredictions = useMemo(() => {
+    return [...predictions].sort((a, b) => {
+      const sa = REVIEW_SORT_ORDER[normalizeReviewStatus(a.review_status)] ?? 0;
+      const sb = REVIEW_SORT_ORDER[normalizeReviewStatus(b.review_status)] ?? 0;
+      if (sa !== sb) return sa - sb;
+      if (b.confidence !== a.confidence) return b.confidence - a.confidence;
+      return a.id - b.id;
+    });
+  }, [predictions]);
+
   const selected =
-    predictions.find((p) => p.id === selectedId) ?? predictions[0] ?? null;
+    predictions.find((p) => p.id === selectedId) ?? sortedPredictions[0] ?? null;
 
   const [draftStatus, setDraftStatus] = useState<ReviewStatus>("pending");
   const [draftNote, setDraftNote] = useState("");
   const [draftCorrectedClass, setDraftCorrectedClass] = useState<string>("");
   const [checkedIds, setCheckedIds] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -59,17 +86,36 @@ export function DetectionReviewPanel({
     setDraftStatus(normalizeReviewStatus(selected.review_status));
     setDraftNote(selected.reviewer_note ?? "");
     setDraftCorrectedClass(selected.corrected_class_name ?? "");
-    // Preserve save feedback banner when the same prediction refreshes after saving
+    // Only scroll & reset feedback when the user actually switches to a different box
     if (prevSelectedIdRef.current !== selected.id) {
       setSaveMessage(null);
       setSaveError(null);
       prevSelectedIdRef.current = selected.id;
-    }
-    const el = itemRefs.current[selected.id];
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const el = itemRefs.current[selected.id];
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
     }
   }, [selected]);
+
+  const handleDelete = useCallback(
+    async (predictionId: number) => {
+      if (!onDeletePrediction) return;
+      setDeletingId(predictionId);
+      setSaveMessage(null);
+      setSaveError(null);
+      try {
+        await onDeletePrediction(predictionId);
+      } catch (err) {
+        setSaveError(
+          err instanceof Error ? err.message : "Failed to delete detection."
+        );
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [onDeletePrediction]
+  );
 
   // Pre-select clear high-confidence (>=55%) pending detections for optional 1-click batch approval
   useEffect(() => {
@@ -227,82 +273,111 @@ export function DetectionReviewPanel({
           </p>
         </CardHeader>
         <CardContent className="max-h-72 space-y-2 overflow-y-auto">
-          {predictions.map((pred) => {
+          {sortedPredictions.map((pred, idx) => {
             const st = normalizeReviewStatus(pred.review_status);
+            const prevSt =
+              idx > 0
+                ? normalizeReviewStatus(sortedPredictions[idx - 1].review_status)
+                : null;
+            const showGroupHeader = prevSt !== st;
+            const groupCount = sortedPredictions.filter(
+              (p) => normalizeReviewStatus(p.review_status) === st
+            ).length;
             const meta = REVIEW_STATUS_META[st];
             const isActive = selected?.id === pred.id;
             const vlmNote = vlmById.get(pred.id);
             const isPending = st === "pending";
             return (
-              <div
-                key={pred.id}
-                className={`flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors ${
-                  isActive
-                    ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
-                    : "border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated)]/50"
-                }`}
-              >
-                {onBulkReview && isPending && (
-                  <input
-                    type="checkbox"
-                    aria-label={`Select prediction #${pred.id} for batch approval`}
-                    checked={Boolean(checkedIds[pred.id])}
-                    onChange={(e) =>
-                      setCheckedIds((prev) => ({
-                        ...prev,
-                        [pred.id]: e.target.checked,
-                      }))
-                    }
-                    className="h-3.5 w-3.5 shrink-0 accent-[#10b981]"
-                  />
+              <div key={pred.id} className="space-y-1.5">
+                {showGroupHeader && (
+                  <div className="flex items-center justify-between px-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <span>{GROUP_HEADINGS[st]}</span>
+                    <span className="font-mono">{groupCount}</span>
+                  </div>
                 )}
-                <button
-                  ref={(el) => {
-                    itemRefs.current[pred.id] = el;
-                  }}
-                  type="button"
-                  onClick={() => onSelectPrediction(pred.id)}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
+                <div
+                  className={`flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors ${
+                    isActive
+                      ? "border-[#fbbf24] bg-[var(--bg-elevated)]"
+                      : st === "confirmed"
+                        ? "border-[#10b981]/30 bg-[var(--bg-elevated)]/65 opacity-85 hover:opacity-100"
+                        : "border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated)]/50"
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                      <span className="font-mono">#{pred.id} {pred.class_name}</span>
-                      {pred.corrected_class_name && (
-                        <span className="rounded bg-[#f59e0b]/15 px-1 font-mono text-[10px] text-[var(--accent-text)]">
-                          -&gt; {pred.corrected_class_name}
-                        </span>
-                      )}
-                      <span className="font-normal text-[var(--text-secondary)]">
-                        {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
-                      </span>
-                      {pred.track_id !== null && pred.track_id !== undefined && (
-                        <span className="font-mono text-[10px] text-[var(--text-secondary)]">
-                          · Track #{pred.track_id}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
-                      Conf {formatConfidencePercent(pred.confidence)}
-                      {pred.calibrated_precision !== null &&
-                        pred.calibrated_precision !== undefined && (
-                          <span>
-                            {" "}
-                            (val prec ~{(pred.calibrated_precision * 100).toFixed(0)}%)
+                  {onBulkReview && isPending && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select prediction #${pred.id} for batch approval`}
+                      checked={Boolean(checkedIds[pred.id])}
+                      onChange={(e) =>
+                        setCheckedIds((prev) => ({
+                          ...prev,
+                          [pred.id]: e.target.checked,
+                        }))
+                      }
+                      className="h-3.5 w-3.5 shrink-0 accent-[#10b981]"
+                    />
+                  )}
+                  <button
+                    ref={(el) => {
+                      itemRefs.current[pred.id] = el;
+                    }}
+                    type="button"
+                    onClick={() => onSelectPrediction(pred.id)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbbf24]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                        <span className="font-mono">#{pred.id} {pred.class_name}</span>
+                        {pred.corrected_class_name && (
+                          <span className="rounded bg-[#f59e0b]/15 px-1 font-mono text-[10px] text-[var(--accent-text)]">
+                            -&gt; {pred.corrected_class_name}
                           </span>
                         )}
-                      {pred.timestamp_sec !== null && pred.timestamp_sec !== undefined
-                        ? ` · ${formatTimestampSec(pred.timestamp_sec)}`
-                        : ""}
-                    </div>
-                    {vlmNote && (
-                      <div className="mt-1 text-[10px] text-[var(--accent-text)]">
-                        VLM: {vlmNote.agreement.replaceAll("_", " ")}
-                        {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
+                        <span className="font-normal text-[var(--text-secondary)]">
+                          {DAMAGE_CLASS_DESCRIPTIONS[pred.corrected_class_name || pred.class_name] ?? ""}
+                        </span>
+                        {pred.track_id !== null && pred.track_id !== undefined && (
+                          <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                            · Track #{pred.track_id}
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-                </button>
+                      <div className="mt-0.5 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
+                        Conf {formatConfidencePercent(pred.confidence)}
+                        {pred.calibrated_precision !== null &&
+                          pred.calibrated_precision !== undefined && (
+                            <span>
+                              {" "}
+                              (val prec ~{(pred.calibrated_precision * 100).toFixed(0)}%)
+                            </span>
+                          )}
+                        {pred.timestamp_sec !== null && pred.timestamp_sec !== undefined
+                          ? ` · ${formatTimestampSec(pred.timestamp_sec)}`
+                          : ""}
+                      </div>
+                      {vlmNote && (
+                        <div className="mt-1 text-[10px] text-[var(--accent-text)]">
+                          VLM: {vlmNote.agreement.replaceAll("_", " ")}
+                          {vlmNote.suggested_class ? ` (${vlmNote.suggested_class})` : ""}
+                        </div>
+                      )}
+                    </div>
+                    <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                  </button>
+                  {onDeletePrediction && (
+                    <button
+                      type="button"
+                      disabled={deletingId === pred.id}
+                      aria-label={`Delete detection #${pred.id}`}
+                      title="Delete detection"
+                      onClick={() => void handleDelete(pred.id)}
+                      className="shrink-0 rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[#ef4444]/15 hover:text-red-600 disabled:opacity-40 dark:hover:text-[#f87171]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -316,9 +391,25 @@ export function DetectionReviewPanel({
               <CardTitle>
                 Human Review — Prediction #{selected.id} ({selected.class_name})
               </CardTitle>
-              {selectedTier && (
-                <Badge variant={selectedTier.variant}>{selectedTier.label}</Badge>
-              )}
+              <div className="flex items-center gap-2">
+                {selectedTier && (
+                  <Badge variant={selectedTier.variant}>{selectedTier.label}</Badge>
+                )}
+                {onDeletePrediction && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={deletingId === selected.id}
+                    onClick={() => void handleDelete(selected.id)}
+                    aria-label={`Delete selected detection #${selected.id}`}
+                    className="h-7 px-2 text-[11px] text-red-600 hover:bg-[#ef4444]/15 dark:text-[#f87171]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                  </Button>
+                )}
+              </div>
             </div>
             <p className="text-[11px] text-[var(--text-secondary)]">
               Model: <span className="font-mono">{selected.model_name}</span> (

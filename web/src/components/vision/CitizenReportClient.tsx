@@ -26,6 +26,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 export function CitizenReportClient() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const ticketSectionRef = useRef<HTMLDivElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [roadName, setRoadName] = useState("");
@@ -39,6 +40,8 @@ export function CitizenReportClient() {
   const [signedInName, setSignedInName] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [ticket, setTicket] = useState<InspectionDetail | null>(null);
+  const [imgFallbackToSource, setImgFallbackToSource] = useState(false);
+  const [ticketImgFailed, setTicketImgFailed] = useState(false);
 
   useEffect(() => {
     void getAuthMe()
@@ -112,11 +115,18 @@ export function CitizenReportClient() {
         privacyBlur
       );
       setTicket(created);
+      setImgFallbackToSource(false);
+      setTicketImgFailed(false);
       setFile(null);
       setRoadName("");
       setLandmark("");
       setNote("");
       if (fileInputRef.current) fileInputRef.current.value = "";
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          ticketSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not submit road hazard report."
@@ -128,7 +138,7 @@ export function CitizenReportClient() {
 
   const evidenceRef = ticket?.predictions.find((p) => p.evidence_ref)?.evidence_ref ?? null;
   const previewSrc = ticket
-    ? evidenceRef
+    ? !imgFallbackToSource && evidenceRef
       ? getEvidenceMediaUrl(ticket.inspection.id, evidenceRef)
       : getSourceMediaUrl(ticket.inspection.id)
     : null;
@@ -163,6 +173,27 @@ export function CitizenReportClient() {
             <span>{errorMsg}</span>
           </CardContent>
         </Card>
+      )}
+
+      {ticket && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#10b981]/45 bg-[#10b981]/10 px-4 py-3 text-xs"
+        >
+          <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-[#34d399]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              Complaint #{ticket.inspection.id} saved and sent to the Municipal Officer review queue.
+            </span>
+          </div>
+          <Link
+            href={`/track?id=${ticket.inspection.id}`}
+            className="inline-flex items-center gap-1 font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            Open My Complaints
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       )}
 
       <Card>
@@ -355,6 +386,7 @@ export function CitizenReportClient() {
       </Card>
 
       {ticket && (
+        <div ref={ticketSectionRef}>
         <Card className="border-[#10b981]/40">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -408,12 +440,25 @@ export function CitizenReportClient() {
                 <div className="mb-1.5 text-[11px] text-[var(--text-secondary)]">
                   Saved Ticket Photo {privacyBlur ? "(Upper background privacy-blurred)" : ""}
                 </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewSrc}
-                  alt={`Ticket #${ticket.inspection.id} road scan`}
-                  className="max-h-72 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] object-contain"
-                />
+                {ticketImgFailed ? (
+                  <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-center text-xs text-[var(--text-secondary)]">
+                    Photo saved on Ticket #{ticket.inspection.id} — open &ldquo;Track Complaint #{ticket.inspection.id}&rdquo; to refresh preview.
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={previewSrc}
+                    alt={`Ticket #${ticket.inspection.id} road scan`}
+                    onError={() => {
+                      if (!imgFallbackToSource && evidenceRef) {
+                        setImgFallbackToSource(true);
+                      } else {
+                        setTicketImgFailed(true);
+                      }
+                    }}
+                    className="max-h-72 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] object-contain"
+                  />
+                )}
               </div>
             )}
 
@@ -431,6 +476,7 @@ export function CitizenReportClient() {
             </div>
           </CardContent>
         </Card>
+        </div>
       )}
     </div>
   );

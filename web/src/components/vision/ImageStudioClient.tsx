@@ -15,6 +15,7 @@ import {
 import {
   addManualObservation,
   bulkUpdateDetectionReviews,
+  deleteDetection,
   deleteInspection,
   deleteManualObservation,
   detectImage,
@@ -230,6 +231,16 @@ export function ImageStudioClient() {
       setHistory(await listInspections("image", 100));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Delete failed.");
+    }
+  }
+
+  async function handleDeletePrediction(predictionId: number) {
+    if (!detail) return;
+    await deleteDetection(detail.inspection.id, predictionId);
+    const refreshed = await getInspectionDetail(detail.inspection.id);
+    setDetail(refreshed);
+    if (selectedPredId === predictionId) {
+      setSelectedPredId(refreshed.predictions[0]?.id ?? null);
     }
   }
 
@@ -976,6 +987,7 @@ export function ImageStudioClient() {
               vlm={detail.latest_vlm}
               onSelectPrediction={setSelectedPredId}
               onSaveReview={handleSaveReview}
+              onDeletePrediction={handleDeletePrediction}
               onBulkReview={handleBulkReview}
             />
           </div>

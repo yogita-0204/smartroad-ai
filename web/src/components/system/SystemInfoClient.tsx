@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpen, Cpu, Database, Download, ExternalLink, Upload } from "lucide-react";
-import { getActiveLearningExportUrl, getRagDocumentPdfUrl, getSystemInfo, uploadCustomSopPdf } from "@/lib/api";
+import { AlertTriangle, BookOpen, Cpu, Database, Download, Upload } from "lucide-react";
+import { getActiveLearningExportUrl, getSystemInfo, uploadCustomSopPdf } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import type { SystemInfo } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RagPagePreviewModal } from "@/components/rag/RagPagePreviewModal";
 
 export function SystemInfoClient() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
@@ -18,6 +19,7 @@ export function SystemInfoClient() {
   const [sopId, setSopId] = useState("");
   const [uploadingSop, setUploadingSop] = useState(false);
   const [sopStatus, setSopStatus] = useState<string | null>(null);
+  const [previewDocId, setPreviewDocId] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -495,15 +497,14 @@ export function SystemInfoClient() {
                         {doc.sha256.slice(0, 12)}...
                       </td>
                       <td className="py-2.5">
-                        <a
-                          href={getRagDocumentPdfUrl(doc.source_id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-text)] hover:underline"
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDocId(doc.source_id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-text)] hover:underline"
                         >
-                          Open
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        </a>
+                          <BookOpen className="h-3 w-3" aria-hidden="true" />
+                          Browse Pages
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -565,6 +566,12 @@ export function SystemInfoClient() {
           </form>
         </CardContent>
       </Card>
+
+      <RagPagePreviewModal
+        sourceId={previewDocId}
+        pageNumber={1}
+        onClose={() => setPreviewDocId(null)}
+      />
     </div>
   );
 }

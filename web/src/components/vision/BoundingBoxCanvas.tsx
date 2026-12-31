@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Pointer } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pointer } from "lucide-react";
 import { Check, HelpCircle, Layers, RotateCcw, Eye, SquarePen, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
   boxToRect,
@@ -38,6 +38,7 @@ export function BoundingBoxCanvas({
   );
   const [labelMode, setLabelMode] = useState<"auto" | "all">("auto");
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const [overlapHint, setOverlapHint] = useState<{ count: number; idx: number } | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [naturalSize, setNaturalSize] = useState<{
     w: number;
@@ -54,8 +55,24 @@ export function BoundingBoxCanvas({
     setNaturalSize(null);
     setDragStart(null);
     setDragCur(null);
+    setOverlapHint(null);
     setZoom(1);
   }, [sourceUrl]);
+
+  // Render largest boxes underneath smaller boxes, and always keep hovered/selected on top
+  // so small/behind detections inside crowded regions are never blocked from clicks.
+  const orderedPredictions = useMemo(() => {
+    const areaOf = (p: Prediction) => {
+      const r = boxToRect(p.bbox_xyxy);
+      return r.width * r.height;
+    };
+    return [...predictions].sort((a, b) => {
+      const aTop = a.id === selectedId ? 2 : a.id === hoveredId ? 1 : 0;
+      const bTop = b.id === selectedId ? 2 : b.id === hoveredId ? 1 : 0;
+      if (aTop !== bTop) return aTop - bTop;
+      return areaOf(b) - areaOf(a);
+    });
+  }, [predictions, selectedId, hoveredId]);
 
   const activeSrc =
     viewMode === "annotated" && evidenceUrl ? evidenceUrl : sourceUrl;
@@ -75,6 +92,55 @@ export function BoundingBoxCanvas({
       return { x: Math.round(x), y: Math.round(y) };
     },
     [naturalSize]
+  );
+
+  const handleCycleSelection = useCallback(
+    (delta: number) => {
+      if (predictions.length === 0) return;
+      const curIdx = predictions.findIndex((p) => p.id === selectedId);
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + predictions.length) % predictions.length;
+      setOverlapHint(null);
+      onSelectPrediction(predictions[nextIdx].id);
+    },
+    [predictions, selectedId, onSelectPrediction]
+  );
+
+  const handleOverlappingHitClick = useCallback(
+    (clientX: number, clientY: number, fallbackId: number) => {
+      const pt = clientToImageCoords(clientX, clientY);
+      if (!pt) {
+        setOverlapHint(null);
+        onSelectPrediction(fallbackId);
+        return;
+      }
+      const hits = predictions
+        .filter((p) => {
+          const [x1, y1, x2, y2] = p.bbox_xyxy;
+          const minX = Math.min(x1, x2);
+          const maxX = Math.max(x1, x2);
+          const minY = Math.min(y1, y2);
+          const maxY = Math.max(y1, y2);
+          return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
+        })
+        .sort((a, b) => {
+          const ra = boxToRect(a.bbox_xyxy);
+          const rb = boxToRect(b.bbox_xyxy);
+          return ra.width * ra.height - rb.width * rb.height;
+        });
+
+      if (hits.length <= 1) {
+        setOverlapHint(null);
+        onSelectPrediction(hits[0]?.id ?? fallbackId);
+        return;
+      }
+
+      const curPos = hits.findIndex((p) => p.id === selectedId);
+      const nextPos = curPos >= 0 ? (curPos + 1) % hits.length : 0;
+      setOverlapHint({ count: hits.length, idx: nextPos + 1 });
+      onSelectPrediction(hits[nextPos].id);
+    },
+    [clientToImageCoords, predictions, selectedId, onSelectPrediction]
   );
 
   function finishDrag() {
@@ -136,6 +202,33 @@ export function BoundingBoxCanvas({
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
+          )}
+          {viewMode === "interactive" && predictions.length > 1 && (
+            <div className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 py-0.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label="Previous box"
+                onClick={() => handleCycleSelection(-1)}
+                className="h-6 px-1.5"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <span className="px-1 font-mono text-[10px] text-[var(--text-secondary)]">
+                Box {Math.max(1, predictions.findIndex((p) => p.id === selectedId) + 1)}/{predictions.length}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label="Next box"
+                onClick={() => handleCycleSelection(1)}
+                className="h-6 px-1.5"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
           )}
           {viewMode === "interactive" && predictions.length > 5 && (
             <Button
@@ -246,7 +339,7 @@ export function BoundingBoxCanvas({
                   setDragCur(null);
                 }}
               >
-                {predictions.map((pred) => {
+                {orderedPredictions.map((pred) => {
                   const rect = boxToRect(pred.bbox_xyxy);
                   const status = normalizeReviewStatus(pred.review_status);
                   const meta = REVIEW_STATUS_META[status];
@@ -269,8 +362,11 @@ export function BoundingBoxCanvas({
                       aria-label={`${effCls} prediction #${pred.id}, confidence ${formatConfidencePercent(pred.confidence)}, status ${meta.label}`}
                       onMouseEnter={() => setHoveredId(pred.id)}
                       onMouseLeave={() => setHoveredId((prev) => (prev === pred.id ? null : prev))}
-                      onClick={() => {
-                        if (viewMode === "interactive") onSelectPrediction(pred.id);
+                      onClick={(e) => {
+                        if (viewMode === "interactive") {
+                          e.stopPropagation();
+                          handleOverlappingHitClick(e.clientX, e.clientY, pred.id);
+                        }
                       }}
                       onKeyDown={(e) => {
                         if (viewMode === "interactive" && (e.key === "Enter" || e.key === " ")) {
@@ -288,8 +384,9 @@ export function BoundingBoxCanvas({
                         y={rect.y}
                         width={rect.width}
                         height={rect.height}
-                        fill={isSelected ? "rgba(245, 158, 11, 0.14)" : "transparent"}
+                        fill={isSelected ? "rgba(245, 158, 11, 0.16)" : "transparent"}
                         stroke={meta.stroke}
+                        strokeOpacity={selectedId !== null && !isSelected && !isHovered ? 0.72 : 1}
                         strokeWidth={isSelected ? 4 : 2.5}
                       />
                       <text
@@ -360,7 +457,9 @@ export function BoundingBoxCanvas({
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
         <span className="inline-flex items-center gap-1.5">
           <Pointer className="h-3 w-3 text-[var(--accent-text)]" aria-hidden="true" />
-          Zoom up to 3.0x or touch-drag to capture missed hairline cracks
+          {overlapHint
+            ? `Overlapping boxes at cursor (${overlapHint.idx}/${overlapHint.count}) — click same spot again or use Next to cycle behind boxes`
+            : "Click overlapping spots again to cycle through behind boxes, or use Box Prev/Next"}
         </span>
         {(["confirmed", "pending", "uncertain", "rejected"] as const).map((k) => {
           const meta = REVIEW_STATUS_META[k];

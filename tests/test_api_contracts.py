@@ -1081,3 +1081,96 @@ def test_fail_closed_security_and_inline_pdf(tmp_path: Path) -> None:
     assert pdf_resp.status_code == 200
     assert "inline;" in (pdf_resp.headers.get("content-disposition") or "").lower()
     assert pdf_resp.headers.get("x-content-type-options") == "nosniff"
+
+    # Officer can preview a manual page in-app without triggering any file download
+    page_resp = client.get("/rag/documents/inline_manual/page/1")
+    assert page_resp.status_code == 200
+    page_payload = page_resp.json()
+    assert page_payload["source_id"] == "inline_manual"
+    assert page_payload["page_number"] == 1
+    assert page_payload["total_pages"] >= 1
+    assert page_payload["image_data_url"].startswith("data:image/png;base64,")
+    assert isinstance(page_payload["text"], str) and len(page_payload["text"]) > 10
+
+
+def test_detection_delete_and_newest_open_dashboard_order(tmp_path: Path) -> None:
+    rag_paths = RagPaths(docs_dir=tmp_path / "docs", index_dir=tmp_path / "index")
+    rag_paths.docs_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = rag_paths.docs_dir / "manual.pdf"
+    _create_sample_pdf(pdf_path)
+    register_document(
+        pdf_path=pdf_path,
+        source_id="del_test_manual",
+        title="Delete Test Manual",
+        identifier="DEL-1",
+        edition="2026",
+        publication_date="2026-01",
+        source_url="https://example.org/del.pdf",
+        license_status="Test fixture",
+        paths=rag_paths,
+    )
+    embedder = KeywordMockEmbedder()
+    build_or_load_index(paths=rag_paths, embedder=embedder)
+
+    detector = RoadDamageDetector(
+        conf_threshold=0.25,
+        predict_fn=lambda _: [
+            (3, 0.88, (10.0, 10.0, 80.0, 80.0)),
+            (2, 0.72, (20.0, 20.0, 60.0, 60.0)),
+        ],
+        model_name="mock-yolo11n",
+        model_version="test-v1",
+    )
+    store = InspectionStore(tmp_path / "del_det.db")
+    services = AppServices(
+        store=store,
+        storage_root=tmp_path / "storage",
+        rag_paths=rag_paths,
+        detector=detector,
+        retriever=FaissRetriever(paths=rag_paths, embedder=embedder),
+    )
+    client = TestClient(create_app(services))
+    _login_officer(client)
+
+    img = np.full((128, 128, 3), 120, dtype=np.uint8)
+    ok_enc, buf = cv2.imencode(".jpg", img)
+    assert ok_enc
+    r1 = client.post(
+        "/detect/image",
+        files={"file": ("old_road.jpg", buf.tobytes(), "image/jpeg")},
+        data={"corridor_id": "Old Road"},
+    )
+    assert r1.status_code == 200
+    old_id = r1.json()["inspection"]["id"]
+    # Simulate old ticket having multiple citizen upvotes
+    store.upvote_open_spot(old_id, None, "Resident A", "bump")
+    store.upvote_open_spot(old_id, None, "Resident B", "bump")
+
+    img2 = np.full((128, 128, 3), 90, dtype=np.uint8)
+    ok2, buf2 = cv2.imencode(".jpg", img2)
+    assert ok2
+    r2 = client.post(
+        "/citizen/report",
+        files={"file": ("new_citizen.jpg", buf2.tobytes(), "image/jpeg")},
+        data={"road_name": "Fresh Street", "landmark": "Near Gate", "reporter_name": "User"},
+    )
+    assert r2.status_code == 200
+    new_id = r2.json()["inspection"]["id"]
+    det_to_delete = r2.json()["predictions"][0]["id"]
+
+    # Newest open citizen complaint must appear ABOVE older multi-vote ticket on Dashboard
+    summary = client.get("/dashboard/summary").json()
+    recent_ids = [item["id"] for item in summary["recent_inspections"]]
+    assert recent_ids[0] == new_id
+    assert recent_ids.index(new_id) < recent_ids.index(old_id)
+
+    # Citizen Complaints filter matches citizen_only=true
+    cit_rows = client.get("/inspections", params={"citizen_only": "true"}).json()
+    assert any(row["id"] == new_id for row in cit_rows)
+
+    # Officer can delete an unwanted AI detection box permanently
+    del_resp = client.delete(f"/inspections/{new_id}/detections/{det_to_delete}")
+    assert del_resp.status_code == 200 and del_resp.json()["deleted"] is True
+    detail_after = client.get(f"/inspections/{new_id}").json()
+    assert all(p["id"] != det_to_delete for p in detail_after["predictions"])
+    assert client.delete(f"/inspections/{new_id}/detections/{det_to_delete}").status_code == 404

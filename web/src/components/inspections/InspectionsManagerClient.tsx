@@ -31,6 +31,7 @@ const INITIAL_FILTERS: InspectionFilterParams = {
   damageClass: "",
   reviewStatus: "",
   repairStatus: "",
+  citizenOnly: false,
   dateFrom: "",
   dateTo: "",
   limit: 50,
@@ -46,6 +47,7 @@ function readFiltersFromUrl(): InspectionFilterParams {
     damageClass: (qs.get("damage_class") as "" | "D00" | "D10" | "D20" | "D40") ?? "",
     reviewStatus: (qs.get("review_status") as "" | "pending" | "confirmed" | "rejected" | "uncertain") ?? "",
     repairStatus: (qs.get("repair_status") as "" | "open" | "resolved") ?? "",
+    citizenOnly: qs.get("citizen_only") === "true",
     dateFrom: qs.get("date_from") ?? "",
     dateTo: qs.get("date_to") ?? "",
     limit: 50,
@@ -69,6 +71,7 @@ export function InspectionsManagerClient() {
     if (f.damageClass) params.set("damage_class", f.damageClass);
     if (f.reviewStatus) params.set("review_status", f.reviewStatus);
     if (f.repairStatus) params.set("repair_status", f.repairStatus);
+    if (f.citizenOnly) params.set("citizen_only", "true");
     if (f.dateFrom) params.set("date_from", f.dateFrom);
     if (f.dateTo) params.set("date_to", f.dateTo);
     const qs = params.toString();
@@ -130,12 +133,25 @@ export function InspectionsManagerClient() {
     }
   }
 
-  function switchRepairTab(nextStatus: "" | "open" | "resolved") {
-    const next = { ...filters, repairStatus: nextStatus, offset: 0 };
+  function switchRepairTab(nextTab: "all" | "citizen" | "open" | "resolved") {
+    const next: InspectionFilterParams = {
+      ...filters,
+      repairStatus: nextTab === "open" || nextTab === "resolved" ? nextTab : "",
+      citizenOnly: nextTab === "citizen",
+      offset: 0,
+    };
     setFilters(next);
     syncUrlParams(next);
     void runSearch(next, false);
   }
+
+  const activeQueueTab = filters.citizenOnly
+    ? "citizen"
+    : filters.repairStatus === "open"
+      ? "open"
+      : filters.repairStatus === "resolved"
+        ? "resolved"
+        : "all";
 
   return (
     <div className="space-y-6">
@@ -145,25 +161,26 @@ export function InspectionsManagerClient() {
             Inspection Management
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-secondary)]">
-            Manage open road repair tickets, review repaired Before/After archive, and export crew PDF/CSV reports
+            Review incoming citizen complaints, manage open road repair tickets, and export crew PDF/CSV reports
           </p>
         </div>
         <div
           role="group"
           aria-label="Repair ticket queue"
-          className="relative inline-flex shrink-0 items-center self-start rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 sm:self-auto"
+          className="relative inline-flex shrink-0 flex-wrap items-center self-start rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 sm:self-auto"
         >
           {[
-            { key: "", label: "All Tickets" },
+            { key: "all", label: "All Tickets" },
+            { key: "citizen", label: "Citizen Complaints" },
             { key: "open", label: "Open Repairs" },
             { key: "resolved", label: "Resolved Archive" },
           ].map((tab) => {
-            const active = (filters.repairStatus ?? "") === tab.key;
+            const active = activeQueueTab === tab.key;
             return (
               <button
-                key={tab.key || "all"}
+                key={tab.key}
                 type="button"
-                onClick={() => switchRepairTab(tab.key as "" | "open" | "resolved")}
+                onClick={() => switchRepairTab(tab.key as "all" | "citizen" | "open" | "resolved")}
                 className={`relative z-10 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
                     ? "text-[var(--accent-ink)]"
@@ -436,7 +453,7 @@ export function InspectionsManagerClient() {
                   {rows.map((row) => (
                     <tr key={row.id} className="hover:bg-[var(--bg-elevated)]/40">
                       <td className="py-3 pr-3 font-mono font-medium text-[var(--text-primary)]">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Link
                             href={`/inspections/${row.id}`}
                             className="text-[var(--accent-text)] hover:underline"
@@ -447,6 +464,9 @@ export function InspectionsManagerClient() {
                             <Badge variant="success">Resolved</Badge>
                           ) : (
                             <Badge variant="warning">Open</Badge>
+                          )}
+                          {(row.triage_priority === "Citizen Report" || (row.citizen_report_count ?? 1) > 1) && (
+                            <Badge variant="info">Citizen</Badge>
                           )}
                         </div>
                       </td>
